@@ -78,16 +78,20 @@ def _nodes_of_run(run, folder=None):
     return list(nodes.values())
 
 
+def _proxies(browser):
+    """The proxy nodes of a sequence browser (GetAllProxyNodes fills a vtkCollection)."""
+    coll = vtk.vtkCollection()
+    browser.GetAllProxyNodes(coll)
+    return [coll.GetItemAsObject(i) for i in range(coll.GetNumberOfItems()) if coll.GetItemAsObject(i) is not None]
+
+
 def _remove_nodes(nodes):
     """Remove nodes in an order that leaves nothing behind: the sequence browsers first (a browser re-creates
     the proxies removed before it), then the sequences, then the rest."""
     scene = slicer.mrmlScene
     nodes = list(nodes)
     for b in [n for n in nodes if n.IsA("vtkMRMLSequenceBrowserNode") and scene.IsNodePresent(n)]:
-        for i in range(b.GetNumberOfSynchronizedSequenceNodes()):     # its proxies, whatever their tags
-            px = b.GetProxyNode(b.GetNthSynchronizedSequenceNode(i))
-            if px is not None:
-                nodes.append(px)
+        nodes.extend(_proxies(b))                                       # its proxies, whatever their tags
     rank = lambda n: 0 if n.IsA("vtkMRMLSequenceBrowserNode") else 1 if n.IsA("vtkMRMLSequenceNode") else 2
     for n in sorted(nodes, key=rank):
         if not scene.IsNodePresent(n):
