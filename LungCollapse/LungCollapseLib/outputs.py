@@ -132,8 +132,8 @@ def remove_run(run, folder=None):
 
 
 def remove_outputs():
-    """Clear the previous run before a new one: its folder and every node of it. A folder the user renamed
-    is kept (and no longer managed). Also removes output nodes left without a folder (older versions)."""
+    """*Remove results*: every run the module made, folder and nodes. A folder the user renamed is kept (and
+    no longer managed). Also removes output nodes left without a folder (older versions)."""
     sh = _sh()
     for folder, run in run_folders():
         if sh.GetItemName(folder) != sh.GetItemAttribute(folder, AUTO_NAME):
@@ -143,10 +143,32 @@ def remove_outputs():
     _remove_nodes(output_nodes())
 
 
+def hide_run(run, folder=None):
+    """Hide a run (all its display nodes, colour legend included) and stop its playback; nothing is removed:
+    the eye of its folder in the Data module shows it again."""
+    for n in _nodes_of_run(run, folder):
+        if n.IsA("vtkMRMLSequenceBrowserNode"):
+            n.SetPlaybackActive(False)
+            for px in _proxies(n):
+                hide_node(px)
+        else:
+            hide_node(n)
+
+
+def hide_node(n):
+    if hasattr(n, "GetNumberOfDisplayNodes"):
+        for i in range(n.GetNumberOfDisplayNodes()):
+            d = n.GetNthDisplayNode(i)
+            if d is not None:
+                d.SetVisibility(False)
+
+
 def begin_run(title):
-    """Start loading a run: clear the previous one, open the run's folder; the nodes made until end_run go
-    into it. Returns the folder item."""
-    remove_outputs()
+    """Start loading a run: the earlier runs stay, each in its folder, hidden; a new folder for this one; the
+    nodes made until end_run go into it. Returns the folder item."""
+    for folder, run in run_folders():
+        hide_run(run, folder)
+    _remove_nodes([n for n in output_nodes() if not n.GetAttribute(RUN)])     # left without a run (older versions)
     run = "run_%d" % int(time.time() * 1000)
     _STATE["run"] = run
     sh = _sh()

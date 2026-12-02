@@ -33,6 +33,7 @@ PACKAGE = "eurelaps_lung"
 PACKAGE_VERSION = lcdeps.PACKAGE_VERSION                # the eurelaps_lung version this extension needs
 STRUCTURES = lcinputs.STRUCTURES
 LUNGS = ("lungLeft", "lungRight")
+LUNG_SIDE = {"lungLeft": "left", "lungRight": "right"}
 SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed", "tumour")   # segmentation inputs (scene: segments; file: files)
 OPTIONAL_INPUTS = ("tumour",)                           # used when given, never required
 MULTI_INPUTS = LUNGS + ("collapsed",)                   # several segments / files, merged
@@ -489,14 +490,18 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             if g["collapsed"] and self.source("collapsed") == "scene" and (
                     row is None or row != "collapsed") and not p.compareCollapsed:
                 p.compareCollapsed = True
-            if g["side"]:
-                p.side = g["side"]
-                (self.ui.sideLeftRadio if g["side"] == "left" else self.ui.sideRightRadio).checked = True
         finally:
             self._updating = False
-        self.ui.sideNoteLabel.text = _("(from the segment names)") if g["side"] else ""
         for n in SEG_INPUTS:
             self._syncFromSelector(n)
+        # the side: the collapsed lung's name wins; else the lung row the user just chose; else the guess
+        if g["side_from"] == "collapsed":
+            self._setSide(g["side"], _("(from the collapsed lung's name)"))
+        elif row in LUNGS and self.logic.inputAvailable(p, row):
+            self._setSide(LUNG_SIDE[row], _("(the lung chosen last)"))
+        elif g["side"]:
+            self._setSide(g["side"], _("(the only lung given)") if g["side_from"] == "only" else
+                          _("(from the segment names)"))
         self.inputsChanged()
 
     def _syncFromSelector(self, n):
@@ -515,6 +520,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         if self._updating or self._parameterNode is None:
             return
         self._syncFromSelector(n)
+        if n in LUNGS and self.logic.inputAvailable(self._parameterNode, n):
+            self._setSide(LUNG_SIDE[n], _("(the lung chosen last)"))
         self.inputsChanged()
 
     def onPathChanged(self, n, path):
@@ -560,27 +567,27 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             if n == "ct":
                 slicer.util.setSliceViewerLayers(background=node, fit=True)
             elif n in LUNGS and self._parameterNode is not None:
-                other = "lungRight" if n == "lungLeft" else "lungLeft"
-                if not self.logic.inputAvailable(self._parameterNode, other):
-                    self._setSide("left" if n == "lungLeft" else "right")
-                elif n == "lungLeft" or n == "lungRight":
-                    side = lcinputs.name_side(" ".join(os.path.basename(x) for x in self._paths("collapsed")))
-                    if side:
-                        self._setSide(side)
+                side = lcinputs.name_side(" ".join(os.path.basename(x) for x in self._paths("collapsed")))
+                if side and self._parameterNode.compareCollapsed:
+                    self._setSide(side, _("(from the collapsed lung's name)"))
+                else:
+                    self._setSide(LUNG_SIDE[n], _("(the lung chosen last)"))
             elif n == "collapsed":
                 side = lcinputs.name_side(" ".join(os.path.basename(x) for x in paths))
                 if side and self.logic.inputAvailable(self._parameterNode, "lung" + side.capitalize()):
-                    self._setSide(side)
+                    self._setSide(side, _("(from the collapsed lung's name)"))
             return node
         return None
 
-    def _setSide(self, side):
+    def _setSide(self, side, why=""):
+        """Set the side to collapse from the inputs (`why` is shown next to the radio buttons)."""
         self._parameterNode.side = side
-        self._updating = True
+        self.ui.sideNoteLabel.text = why
+        was, self._updating = self._updating, True
         try:
             (self.ui.sideLeftRadio if side == "left" else self.ui.sideRightRadio).checked = True
         finally:
-            self._updating = False
+            self._updating = was
 
     def onSideChanged(self, *args):
         if self._updating or self._parameterNode is None:
@@ -588,6 +595,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         side = "left" if self.ui.sideLeftRadio.checked else "right"
         if side != self._parameterNode.side:
             self._parameterNode.side = side
+            self.ui.sideNoteLabel.text = _("(your choice)")
             self.inputsChanged()
 
     def inputsChanged(self):
@@ -846,6 +854,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         left, right = (self.logic.inputAvailable(p, n) for n in LUNGS)
         ui.sideLeftRadio.enabled = left or not right
         ui.sideRightRadio.enabled = right or not left
+        if left != right and p.side != ("left" if left else "right"):     # one lung only: that one
+            self._setSide("left" if left else "right", _("(the only lung given)"))
         ui.collapsedRow.setVisible(p.compareCollapsed)
         ui.collapsedLabel.setVisible(p.compareCollapsed)
         ui.compareNoteLabel.setVisible(p.compareCollapsed)
@@ -1061,7 +1071,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             show(mk, ui.showHilumCheckBox.checked)
 
     def onRemoveResults(self):
-        """Remove the current run's results (folder and nodes); renamed (kept) runs stay."""
+        """Remove the results of all the runs (folders and nodes); renamed (kept) runs stay."""
         with slicer.util.tryWithErrorDisplay(_("Failed to remove the results."), waitCursor=True):
             self.playWidget.setMRMLSequenceBrowserNode(None)
             self.seekWidget.setMRMLSequenceBrowserNode(None)
@@ -1536,9 +1546,12 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
     def loadResults(self, result, colorBy="displacement"):
         """Outputs of a finished run into the scene; returns {role: node}."""
         prefix = "LungCollapse_%s_%s" % (result.get("name", "lung"), result.get("side", ""))
-        folder = lcoutputs.begin_run(self.runTitle(result))   # the previous run goes, unless its folder was renamed
+        title = self.runTitle(result)
+        folder = lcoutputs.begin_run(title)                   # the earlier runs stay in their folders, hidden
         try:
             nodes = self._loadResults(result, prefix, colorBy)
+            if nodes.get("browser") is not None:
+                nodes["browser"].SetName(title)              # the Sequences toolbar shows the run's name
         finally:
             nodes_run = lcoutputs.end_run(folder)
         nodes["folder"], nodes["run"] = folder, nodes_run
@@ -1546,19 +1559,20 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
 
     @staticmethod
     def runTitle(result):
-        """The run's folder name: what was asked, the position, the time."""
+        """The run's name (folder and sequence browser), short: `karl08 L · lateral 50% · 16:31:05`."""
         pos = {"supine": "supine", "prone": "prone", "left_lateral": "lateral", "right_lateral": "lateral"}.get(
             result.get("position") or "", result.get("position") or "")
         asked = result.get("asked")
         if asked == "target":
-            what = "collapse of the real collapsed lung"
+            what = "real %"
         elif asked is not None:
-            what = "%g %%" % round(float(asked), 1)
+            what = "%g%%" % round(float(asked), 1)
         elif result.get("p0_given") is not None:
             what = "p0 %.0f Pa" % result["p0_given"]
         else:
             what = ""
-        parts = ["Lung Collapse", "%s %s" % (result.get("name", "lung"), result.get("side", "")), pos, what,
+        side = {"left": "L", "right": "R"}.get(result.get("side"), result.get("side") or "")
+        parts = [" ".join(x for x in (result.get("name", "lung"), side) if x), " ".join(x for x in (pos, what) if x),
                  time.strftime("%H:%M:%S")]
         return " · ".join(x for x in parts if x)
 
@@ -1731,19 +1745,21 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
                   if sh.GetItemDataNode(kids.GetId(i)) is not None}
         for key in ("proxy", "table", "inflated", "tumour_proxy", "predicted", "tumour_table"):
             self.assertIn(tnodes[key].GetID(), inside, key)
-        again = logic.loadResults(rt)
-        self.assertEqual(len(lcoutputs.run_folders()), 1)
-        self.assertFalse(slicer.mrmlScene.IsNodePresent(tnodes["proxy"]))
-        self.assertFalse(slicer.mrmlScene.IsNodePresent(tnodes["browser"]))
+        self.assertEqual(tnodes["browser"].GetName(), sh.GetItemName(folder))   # browser named as the run
+        again = logic.loadResults(rt)                                          # a new run: the first one stays
+        self.assertEqual(len(lcoutputs.run_folders()), 2)
+        self.assertTrue(slicer.mrmlScene.IsNodePresent(tnodes["browser"]))
+        self.assertFalse(tnodes["proxy"].GetDisplayNode().GetVisibility())    # ... hidden
+        self.assertTrue(again["proxy"].GetDisplayNode().GetVisibility())
         sh.SetItemName(again["folder"], "kept by the user")
         third = logic.loadResults(rt)
-        self.assertTrue(slicer.mrmlScene.IsNodePresent(again["proxy"]))     # the renamed run stays
-        self.assertEqual(len(lcoutputs.run_folders()), 1)                    # ... and is no longer managed
+        self.assertEqual(len(lcoutputs.run_folders()), 3)
         n_before = slicer.mrmlScene.GetNumberOfNodes()
-        lcoutputs.remove_outputs()
+        lcoutputs.remove_outputs()                                             # Remove results
         self.assertEqual(lcoutputs.output_nodes(), [])
         self.assertFalse(slicer.mrmlScene.IsNodePresent(third["browser"]))
-        self.assertTrue(slicer.mrmlScene.IsNodePresent(again["browser"]))
+        self.assertFalse(slicer.mrmlScene.IsNodePresent(tnodes["browser"]))
+        self.assertTrue(slicer.mrmlScene.IsNodePresent(again["browser"]))      # the renamed run stays
         self.assertLess(slicer.mrmlScene.GetNumberOfNodes(), n_before)
         # deleting the browser of a run (as deleting its folder in the Data module does) removes the rest
         fourth = logic.loadResults(rt)
@@ -1813,6 +1829,7 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         node, ids = logic.resolveInput(p, "lungRight")
         self.assertEqual(len(ids), 2)
         self.assertEqual(node.GetAttribute("LungCollapse.Input"), "lungRight")
+        self.assertEqual(p.side, "right")                    # the lung chosen last
         ui.sideRightRadio.checked = True
         self.assertEqual(p.side, "right")
         # collapse % <-> E through the rule; the collapsed lung's % as the default

@@ -93,7 +93,7 @@ def guess(segmentationNode, collapsedNode=None):
     {"side": "left"|"right"|None, "lungs": {"left": [ids], "right": [ids]},
      "airways": id|None, "arteries": id|None, "veins": id|None, "collapsed": id|None (in collapsedNode,
      default the same segmentation), "tumour": id|None}"""
-    out = {"side": None, "lungs": {"left": [], "right": []}, "collapsed": None, "tumour": None}
+    out = {"side": None, "side_from": None, "lungs": {"left": [], "right": []}, "collapsed": None, "tumour": None}
     out.update({s: None for s in STRUCTURES})
     collapsed_side = None
     whole = {"left": False, "right": False}
@@ -125,13 +125,13 @@ def guess(segmentationNode, collapsedNode=None):
     # the side: the one of a collapsed segment, else the only side present, else the side segmented as
     # one whole lung (the other given as lobes), else left
     if collapsed_side:
-        out["side"] = collapsed_side
+        out["side"], out["side_from"] = collapsed_side, "collapsed"
     elif bool(out["lungs"]["left"]) != bool(out["lungs"]["right"]):
-        out["side"] = "left" if out["lungs"]["left"] else "right"
+        out["side"], out["side_from"] = ("left" if out["lungs"]["left"] else "right"), "only"
     elif whole["left"] != whole["right"]:
-        out["side"] = "left" if whole["left"] else "right"
+        out["side"], out["side_from"] = ("left" if whole["left"] else "right"), "whole"
     elif out["lungs"]["left"]:
-        out["side"] = "left"
+        out["side"], out["side_from"] = "left", "default"
     return out
 
 

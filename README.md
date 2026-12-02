@@ -33,7 +33,8 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    - In the **Tumour** section, one table, inflated next to collapsed: the tumour volume (and its change %), the distance from its edge to the pleura (and its change), and the distance travelled by its centroid through the frames. Frame by frame: `out/runs/<run>/sequence/tumour_track.csv` (LPS).
    - A colour bar (legend) of the lung's colouring, titled with what it shows (displacement or error, mm).
 
-   All the results of a run are in **one folder** of the Data module (e.g. `Lung Collapse · karl08 left · lateral · 50 % · 16:31`). The next *Apply* replaces it; *Remove results* removes it. To **keep a run**, rename its folder: a renamed folder is never replaced or removed by the module (delete it yourself when done). Deleting a run's folder (or its sequence browser) in the Data module removes the whole run, nothing is left or re-created.
+   All the results of a run are in **one folder** of the Data module, named like its sequence browser (e.g. `karl08 L · lateral 50% · 16:31:05`). Each *Apply* makes a new folder: the earlier runs stay, hidden (the eye of their folder shows them again). *Remove results* removes all the runs of the module except the folders you renamed. Deleting a run's folder (or its sequence browser) in the Data module removes the whole run, nothing is left or re-created.
+   The side to collapse follows the inputs: the only lung given, else the lung row chosen last; a collapsed lung whose name says the side wins; the note next to the buttons says why.
 
    Without an output folder, the files go to a temporary folder that is deleted when the scene is closed. *Save outputs…* copies it. On disk each position has its own run folder (`pred_50`, `pred_50_lateral`, `pred_50_prone`).
 
