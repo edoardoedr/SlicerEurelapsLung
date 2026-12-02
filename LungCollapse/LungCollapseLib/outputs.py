@@ -1,5 +1,6 @@
 """Outputs of a run into the scene (SLICER_EXTENSION.md, section 6.6): the collapse sequence, the final
-model, the collapsed lung, the hilum and its rings, the results table. Everything is loaded into memory
+model, the collapsed lung, the hilum and its rings, the tumour (when one was given: its frames and centroid in
+the same sequence browser, its path), the results table. Everything is loaded into memory
 (nothing stays linked to the files), so the work folder can be deleted afterwards."""
 
 import json
@@ -119,6 +120,22 @@ def load_run(out_dir, run_name, prefix="LungCollapse", color_by="displacement"):
         browser.SetPlaybackLooped(False)
         nodes.update(sequence=seq, browser=browser, proxy=proxy)
         nodes["_maxima"] = maxima
+        nodes.update(_load_tumour_frames(seq_dir, browser, prefix, n))
+        if nodes.get("tumour_proxy") is not None:
+            d.SetOpacity(0.4)                             # see the tumour through the lung
+
+    # the tumour: where it started (ghost) and, without a sequence, where it ends
+    if (run_dir / "tumour_reference.vtp").is_file():
+        r = _load_model(run_dir / "tumour_reference.vtp", prefix + "_tumour_inflated", "tumour_reference")
+        r.GetDisplayNode().SetColor(*TUMOUR_COLOR)
+        r.GetDisplayNode().SetOpacity(0.25)
+        r.GetDisplayNode().SetVisibility2D(True)
+        nodes["tumour_reference"] = r
+    if not frames and (run_dir / "tumour.vtp").is_file():
+        m = _load_model(run_dir / "tumour.vtp", prefix + "_tumour", "tumour")
+        m.GetDisplayNode().SetColor(*TUMOUR_COLOR)
+        m.GetDisplayNode().SetVisibility2D(True)
+        nodes["tumour_proxy"] = m
 
     # final collapsed model
     if (run_dir / "surface.vtp").is_file():
@@ -156,6 +173,84 @@ def load_run(out_dir, run_name, prefix="LungCollapse", color_by="displacement"):
         r.GetDisplayNode().SetVisibility2D(True)
         nodes["rings"] = r
     return nodes
+
+
+TUMOUR_COLOR = (0.1, 0.8, 0.2)
+CENTROID_COLOR = (1.0, 0.9, 0.0)
+
+
+def _read_track(path):
+    """tumour_track.csv -> [dict] (one per frame)."""
+    if not path.is_file():
+        return []
+    lines = path.read_text().splitlines()
+    head = lines[0].split(",") if lines else []
+    return [dict(zip(head, map(float, line.split(",")))) for line in lines[1:] if line.strip()]
+
+
+def _load_tumour_frames(seq_dir, browser, prefix, n_frames):
+    """The tumour frames (tumour_###.vtp) and its centroid (tumour_track.csv, LPS) as sequences synchronised
+    with the lung's, and the centroid path (tumour_path.vtp). {} without a tumour."""
+    files = sorted(seq_dir.glob("tumour_[0-9]*.vtp"))
+    if not files:
+        return {}
+    out = {}
+    tseq = _tag(slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSequenceNode", prefix + "_tumour_sequence"),
+                "tumour_sequence")
+    tseq.SetIndexName("load")
+    tseq.SetIndexUnit("%")
+    tseq.SetIndexType(slicer.vtkMRMLSequenceNode.NumericIndex)
+    track = _read_track(seq_dir / "tumour_track.csv")
+    cseq = None
+    if len(track) == len(files):
+        cseq = _tag(slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSequenceNode", prefix + "_tumour_centroid_sequence"),
+                    "tumour_sequence")
+        cseq.SetIndexName("load")
+        cseq.SetIndexUnit("%")
+        cseq.SetIndexType(slicer.vtkMRMLSequenceNode.NumericIndex)
+    n = len(files)
+    for i, f in enumerate(files):
+        key = "%.1f" % (100.0 * i / max(n - 1, 1))
+        pd, _space = read_surface_file(str(f), "auto", clean=False)   # SPACE=LPS in the file -> RAS
+        node = slicer.vtkMRMLModelNode()
+        node.SetAndObservePolyData(pd)
+        tseq.SetDataNodeAtValue(node, key)
+        if cseq is not None:
+            r = track[i]
+            m = slicer.vtkMRMLMarkupsFiducialNode()
+            m.AddControlPoint([-r["centroid_L"], -r["centroid_P"], r["centroid_S"]])   # LPS -> RAS
+            m.SetNthControlPointLabel(0, "tumour %.0f mm" % r["disp_mm"])
+            cseq.SetDataNodeAtValue(m, key)
+    browser.AddSynchronizedSequenceNode(tseq)
+    if cseq is not None:
+        browser.AddSynchronizedSequenceNode(cseq)
+    slicer.modules.sequences.logic().UpdateProxyNodesFromSequences(browser)
+    tp = browser.GetProxyNode(tseq)
+    tp.SetName(prefix + "_tumour")
+    _tag(tp, "tumour")
+    tp.CreateDefaultDisplayNodes()
+    tp.GetDisplayNode().SetColor(*TUMOUR_COLOR)
+    tp.GetDisplayNode().SetScalarVisibility(False)
+    tp.GetDisplayNode().SetVisibility2D(True)
+    out.update(tumour_sequence=tseq, tumour_proxy=tp, tumour_track=track)
+    if cseq is not None:
+        cp = browser.GetProxyNode(cseq)
+        cp.SetName(prefix + "_tumour_centroid")
+        _tag(cp, "tumour")
+        cp.CreateDefaultDisplayNodes()
+        cd = cp.GetDisplayNode()
+        cd.SetSelectedColor(*CENTROID_COLOR)
+        cd.SetColor(*CENTROID_COLOR)
+        cd.SetGlyphScale(3.0)
+        cp.SetLocked(True)
+        out["tumour_centroid_proxy"] = cp
+    if (seq_dir / "tumour_path.vtp").is_file():
+        path = _load_model(seq_dir / "tumour_path.vtp", prefix + "_tumour_path", "tumour")
+        path.GetDisplayNode().SetColor(*TUMOUR_COLOR)
+        path.GetDisplayNode().SetLineWidth(3)
+        path.GetDisplayNode().SetVisibility2D(True)
+        out["tumour_path"] = path
+    return out
 
 
 def set_color_by(proxy, color_by, maxima):
@@ -224,6 +319,20 @@ def summary_rows(summary, inflated_ml=None, asked=None):
     for label, key in errs:
         if summary.get(key) is not None:
             rows.append((label, "%.2f" % summary[key], "mm"))
+    tu = summary.get("tumour") or {}
+    if tu.get("collapsed"):
+        c, ras = tu["collapsed"], lambda v: (-v[0], -v[1], v[2])
+        rows.append(("Tumour volume (inflated)", "%.1f" % tu["volume_mL"], "mL"))
+        rows.append(("Tumour centroid, inflated (RAS)", "%.1f, %.1f, %.1f" % ras(tu["centroid_mm"]), "mm"))
+        rows.append(("Tumour centroid, collapsed (RAS)", "%.1f, %.1f, %.1f" % ras(c["centroid_mm"]), "mm"))
+        rows.append(("Tumour displacement", "%.1f" % c["displacement_norm_mm"], "mm"))
+        rows.append(("Tumour displacement (R, A, S)", "%.1f, %.1f, %.1f" % ras(c["displacement_mm"]), "mm"))
+        rows.append(("Tumour depth below the pleura (centroid)", "%.1f" % c["depth_mm"], "mm"))
+        rows.append(("Tumour edge to the pleura", "%.1f" % c["edge_to_pleura_mm"], "mm"))
+        rows.append(("Closest pleura point (RAS)", "%.1f, %.1f, %.1f" % ras(c["closest_pleura_mm"]), "mm"))
+        if tu.get("points_outside_lung"):
+            rows.append(("Tumour points outside the lung", "%d (up to %.1f mm)" % (tu["points_outside_lung"],
+                                                                                  tu.get("max_outside_mm", 0.0)), ""))
     if summary.get("target_volume_ratio") is not None:
         rows.append(("Collapse of the real collapsed lung", "%.1f" % (100 * (1 - summary["target_volume_ratio"])), "%"))
     if summary.get("fake"):

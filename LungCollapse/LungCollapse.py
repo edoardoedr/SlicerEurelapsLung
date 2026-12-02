@@ -30,15 +30,17 @@ from LungCollapseLib import process as lcprocess
 from LungCollapseLib import workfolder as lcwork
 
 PACKAGE = "eurelaps_lung"
-PACKAGE_VERSION = "0.1.1"
+PACKAGE_VERSION = lcdeps.PACKAGE_VERSION                # the eurelaps_lung version this extension needs
 STRUCTURES = lcinputs.STRUCTURES
 LUNGS = ("lungLeft", "lungRight")
-SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed",)       # segmentation inputs (scene: segments; file: files)
+SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed", "tumour")   # segmentation inputs (scene: segments; file: files)
+OPTIONAL_INPUTS = ("tumour",)                           # used when given, never required
 MULTI_INPUTS = LUNGS + ("collapsed",)                   # several segments / files, merged
 INPUT_LABELS = {"ct": "CT", "lungLeft": "left lung", "lungRight": "right lung", "airways": "airways",
-                "arteries": "arteries", "veins": "veins", "collapsed": "collapsed lung"}
+                "arteries": "arteries", "veins": "veins", "collapsed": "collapsed lung", "tumour": "tumour"}
 INPUT_COLORS = {"lungLeft": (0.85, 0.55, 0.45), "lungRight": (0.85, 0.55, 0.45), "airways": (0.9, 0.9, 0.9),
-                "arteries": (0.8, 0.2, 0.2), "veins": (0.2, 0.3, 0.85), "collapsed": (0.5, 0.5, 0.5)}
+                "arteries": (0.8, 0.2, 0.2), "veins": (0.2, 0.3, 0.85), "collapsed": (0.5, 0.5, 0.5),
+                "tumour": (0.1, 0.8, 0.2)}
 LUNG_CLOSING_MM = 1.5   # closing after merging several segments of a lung (fills the fissure gaps)
 GEOMETRY_STEPS = ("geometry", "hilum", "fem_setup")
 
@@ -117,7 +119,8 @@ class LungCollapse(ScriptedLoadableModule):
 Predicts the collapsed lung (pneumothorax) of the patient in the scene with the finite element model of
 <i>eurelaps_lung</i>, and shows the collapse as a sequence over the CT.<br>
 Inputs: a segmentation with the lung (or its lobes), the airways, the pulmonary arteries and veins.
-Optionally, the real collapsed lung, to measure the error of the prediction.
+Optionally, the real collapsed lung, to measure the error of the prediction, and a tumour inside the lung,
+followed through the collapse (its centroid, its depth below the pleura and the closest pleura point).
 """)
         self.parent.acknowledgementText = _("""
 EURELAPS project. The prediction model and its calibration: eurelaps_lung.
@@ -190,6 +193,10 @@ class LungCollapseParameterNode:
     collapsedSegmentation: vtkMRMLSegmentationNode
     collapsedSegmentIds: str = ""
     collapsedPath: str = ""
+    tumourSource: str = "scene"            # optional: a tumour followed through the collapse
+    tumourSegmentation: vtkMRMLSegmentationNode
+    tumourSegmentIds: str = ""
+    tumourPath: str = ""
     side: str = "left"
     # collapse
     collapsePercent: Annotated[float, WithinRange(0.0, 95.0)] = 50.0
@@ -262,9 +269,10 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         # inputs: one row per input, Scene / File
         imageFilters = ["Images (*.nrrd *.nii *.nii.gz *.mha *.mhd *.nhdr)", "All files (*)"]
         ui.ctPathEdit.nameFilters = imageFilters
-        for n in STRUCTURES:
+        for n in STRUCTURES + OPTIONAL_INPUTS:
             getattr(ui, n + "PathEdit").nameFilters = [lcinputs.SEGMENTATION_FILE_FILTER, "All files (*)"]
-        for n in ("ctPathEdit", "airwaysPathEdit", "arteriesPathEdit", "veinsPathEdit", "outputDirPathLineEdit"):
+        for n in ("ctPathEdit", "airwaysPathEdit", "arteriesPathEdit", "veinsPathEdit", "tumourPathEdit",
+                  "outputDirPathLineEdit"):
             getattr(ui, n).settingKey = "LungCollapse/" + n
         for n in SEG_INPUTS:
             sel = getattr(ui, n + "SegmentSelector")
@@ -315,7 +323,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.showConfigButton.clicked.connect(self.onShowConfig)
         ui.colorByComboBox.currentIndexChanged.connect(self.onColorBy)
         for cb in (ui.showCtCheckBox, ui.showInflatedCheckBox, ui.showPredictionCheckBox, ui.showTargetCheckBox,
-                   ui.showHilumCheckBox):
+                   ui.showHilumCheckBox, ui.showTumourCheckBox):
             cb.toggled.connect(self.updateVisibility)
 
         self._volumeTimer = qt.QTimer()
@@ -462,7 +470,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         p = self._parameterNode
         g = lcinputs.guess(node)
         wanted = {"lungLeft": g["lungs"]["left"], "lungRight": g["lungs"]["right"], "collapsed":
-                  [g["collapsed"]] if g["collapsed"] else []}
+                  [g["collapsed"]] if g["collapsed"] else [], "tumour": [g["tumour"]] if g.get("tumour") else []}
         wanted.update({s: [g[s]] if g[s] else [] for s in STRUCTURES})
         self._updating = True
         try:
@@ -895,6 +903,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             other = "lungRight" if p.side == "left" else "lungLeft"
             if self.logic.inputAvailable(p, other):
                 roles["contralateral"] = other                # emphysema measured there (pneumothorax CT)
+        if self.logic.inputAvailable(p, "tumour"):
+            roles["tumour"] = "tumour"                        # followed through the collapse
         params["inputs"] = {}
         for role, n in roles.items():
             resolved = self.logic.resolveInput(p, n, load=True)
@@ -904,8 +914,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         params["reference_volume"] = self.logic.resolveCT(p)
         params["ct_key"] = params["reference_volume"].GetID() if params["reference_volume"] is not None else None
         params["name"] = lcinputs.safe_name(self.logic.inputName(p, roles["inflated"]))
-        params["inputs_key"] = "|".join(
-            [p.side] + ["%s:%s:%s" % (r, node.GetID(), ",".join(ids)) for r, (node, ids) in params["inputs"].items()])
+        params["inputs_key"] = "|".join(                  # the tumour is not a model input: same work folder
+            [p.side] + ["%s:%s:%s" % (r, node.GetID(), ",".join(ids)) for r, (node, ids) in params["inputs"].items()
+                        if r not in OPTIONAL_INPUTS])
         return params
 
     def onApply(self):
@@ -966,6 +977,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self._results["p0_Pa"] = result.get("summary", {}).get("physics", {}).get("p0_Pa")
             self._results["collapse_percent"] = result.get("summary", {}).get("collapse_percent")
             self._results["compression"] = result.get("summary", {}).get("compression")
+            self._results["tumour"] = result.get("summary", {}).get("tumour")
             ui.stageLabel.text = _("Done in {t:.0f} s: {where}").format(
                 t=result.get("seconds", 0), where=(_("temporary folder") if result.get("is_temp")
                                                    else str(result.get("work"))))
@@ -1027,6 +1039,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         show(r.get("proxy"), ui.showPredictionCheckBox.checked)
         show(r.get("target"), ui.showTargetCheckBox.checked)
         show(r.get("rings"), ui.showHilumCheckBox.checked)
+        for key in ("tumour_proxy", "tumour_centroid_proxy", "tumour_path", "tumour_reference"):
+            show(r.get(key), ui.showTumourCheckBox.checked)
         for mk in r.get("hilum", []):
             show(mk, ui.showHilumCheckBox.checked)
 
@@ -1268,6 +1282,8 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             cfg["inputs"]["ct"] = names["ct"]
         if names.get("contralateral"):
             cfg["inputs"]["contralateral"] = [names["contralateral"]]
+        if names.get("tumour"):
+            cfg["inputs"]["tumour"] = names["tumour"]
         ph = cfg.setdefault("physics", {})
         pct = params["collapse_percent"]
         if params.get("physics.collapse.p0_Pa") is not None:          # p0 given: the collapse % is the result
@@ -1291,7 +1307,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
 
     @staticmethod
     def geometryKeys(cfg):
-        inputs = {k: v for k, v in (cfg.get("inputs") or {}).items() if k not in ("ct", "contralateral")}
+        inputs = {k: v for k, v in (cfg.get("inputs") or {}).items() if k not in ("ct", "contralateral", "tumour")}
         return json.dumps(dict({k: cfg.get(k) for k in ("geometry", "hilum", "fem_setup")}, inputs=inputs),
                           sort_keys=True)
 
@@ -1335,7 +1351,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
 
     def run(self, params, progress_callback=None, done_callback=None):
         """Start the prediction (asynchronous). params: the UI values named as the config keys, plus
-        `surfaces` ({inflated, airways, arteries, veins, collapsed}: vtkPolyData in RAS or a file path) and
+        `surfaces` ({inflated, airways, arteries, veins, collapsed, tumour}: vtkPolyData in RAS or a file path) and
         `output_dir` (None = temporary). progress_callback(dict(line, percent, stage, warning));
         done_callback(dict(ok, work, out_dir, run_name, summary, ...))."""
         if self.running():
@@ -1350,6 +1366,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         if params["collapse_percent"] == "target" and surfaces.get("collapsed") is None:
             raise ValueError(_("'Use the collapse % of the collapsed lung' needs the collapsed lung."))
         surfaces.setdefault("contralateral", None)
+        surfaces.setdefault("tumour", None)
         for k in ("inflated",) + STRUCTURES:
             if surfaces.get(k) is None:
                 raise ValueError(_("Missing surface: {k}").format(k=k))
@@ -1363,6 +1380,8 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             names["collapsed"] = "lung_collapsed.vtk"
             if surfaces.get("contralateral") is not None:
                 names["contralateral"] = "lung_contralateral.vtk"
+        if surfaces.get("tumour") is not None:
+            names["tumour"] = "tumour.vtk"
         for k, n in names.items():
             lcinputs.write_vtk_ras(surfaces[k], str(Path(work) / "inputs" / n))
         warnings = lcinputs.check_surfaces({k: surfaces.get(k) for k in names if k != "contralateral"})
@@ -1378,7 +1397,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         config_path.write_text(json.dumps(cfg, indent=2))
 
         # geometry: rebuilt when the inputs or the geometry keys changed, or when asked
-        ghash = lcinputs.surfaces_hash({k: surfaces[k] for k in names if k not in ("ct", "contralateral")},
+        ghash = lcinputs.surfaces_hash({k: surfaces[k] for k in names if k not in ("ct", "contralateral", "tumour")},
                                        self.geometryKeys(cfg))
         steps = []
         if params.get("rebuild_geometry") or lcwork.stored_hash(work) != ghash or not lcwork.has_geometry(work):
@@ -1530,7 +1549,8 @@ def _tube_polydata(p0, p1, radius):
 
 def make_synthetic_segmentation(name="LungCollapseTest"):
     """A synthetic chest: left lung (one segment), right lung as two lobes, the three trees crossing the
-    left lung surface medially, and a collapsed left lung. RAS: x > 0 is the patient's right."""
+    left lung surface medially, a collapsed left lung and a tumour in the left lung. RAS: x > 0 is the
+    patient's right."""
     seg = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", name)
     seg.CreateDefaultDisplayNodes()
     pieces = [
@@ -1541,6 +1561,7 @@ def make_synthetic_segmentation(name="LungCollapseTest"):
         ("arteries", _tube_polydata((0, 15, 40), (-60, 15, 0), 7), (0.8, 0.2, 0.2)),
         ("veins", _tube_polydata((0, -15, 30), (-60, -15, -5), 7), (0.2, 0.2, 0.8)),
         ("lung_left_collapsed", _sphere_polydata((-65, 5, 5), (30, 42, 70)), (0.6, 0.6, 0.6)),
+        ("tumour", _sphere_polydata((-95, 0, -40), (8, 8, 8)), (0.1, 0.8, 0.2)),
     ]
     for n, pd, color in pieces:
         seg.AddSegmentFromClosedSurfaceRepresentation(pd, n, color)
@@ -1569,6 +1590,8 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
                          ["lung_lower_lobe_right", "lung_upper_lobe_right"])
         self.assertEqual(name(g["airways"]), "airways")
         self.assertEqual(name(g["collapsed"]), "lung_left_collapsed")
+        self.assertEqual(name(g["tumour"]), "tumour")
+        self.assertNotIn(g["tumour"], g["lungs"]["left"])
         self.assertEqual(lcinputs.name_side("lung_lower_lobe_left"), "left")
         self.assertEqual(lcinputs.name_side("Polmone dx"), "right")
         self.assertIsNone(lcinputs.name_side("lung"))
@@ -1608,6 +1631,23 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         Xi = vtk_to_numpy(params["surfaces"]["inflated"].GetPoints().GetData())
         self.assertLess(np.abs(X0.mean(0) - Xi.mean(0)).max(), 1.0)
         self.assertGreater(nodes["table"].GetNumberOfRows(), 5)
+        self.assertNotIn("tumour", json.loads(Path(result["config"]).read_text())["inputs"])
+        # a tumour: same work folder and geometry (not a model input), its frames, centroid and rows
+        tparams = dict(params, inputs=dict(params["inputs"], tumour=(seg, [g["tumour"]])))
+        tparams["surfaces"] = logic.exportSurfaces(tparams)
+        rt = logic.runSync(tparams, timeout_s=120)
+        self.assertTrue(rt.get("ok"), rt.get("message"))
+        self.assertEqual(rt["steps"], [])
+        self.assertEqual(rt["work"], result["work"])
+        self.assertEqual(json.loads(Path(rt["config"]).read_text())["inputs"]["tumour"], "tumour.vtk")
+        tnodes = logic.loadResults(rt)
+        self.assertEqual(tnodes["tumour_sequence"].GetNumberOfDataNodes(), 7)
+        self.assertIsNotNone(tnodes.get("tumour_centroid_proxy"))
+        tnodes["browser"].SetSelectedItemNumber(0)
+        T0 = vtk_to_numpy(tnodes["tumour_proxy"].GetPolyData().GetPoints().GetData())
+        self.assertLess(np.abs(T0.mean(0) - np.array([-95.0, 0.0, -40.0])).max(), 1.0)   # frame 0: where it was, RAS
+        rows = [tnodes["table"].GetCellText(i, 0) for i in range(tnodes["table"].GetNumberOfRows())]
+        self.assertIn("Tumour displacement", rows)
         # p0 given (and E): the collapse % is the result
         p0params = dict(params, collapse_percent=None, **{"physics.collapse.p0_Pa": 330.0, "physics.E_Pa": 800.0})
         r0 = logic.runSync(p0params, timeout_s=120)

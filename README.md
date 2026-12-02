@@ -12,7 +12,7 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    - the pulmonary arteries;
    - the pulmonary veins.
 
-   The side, the lung segments (lobes are merged) and the three trees are pre-selected from the segment names. Optionally, add the real collapsed lung, in the same coordinates, to measure the error.
+   The side, the lung segments (lobes are merged) and the three trees are pre-selected from the segment names. Optionally, add the real collapsed lung, in the same coordinates, to measure the error, and a **tumour** (row *Tumour*, pre-selected from names such as tumour, tumor, tumore, nodule, lesion): a closed segment inside the lung to collapse, followed through the collapse. It moves with the lung tissue (same stiffness: it does not change the collapse) and it is not a model input, so adding or changing it reuses the geometry.
 2. **Collapse.** Drive the collapse by one of two quantities; the other one is then a result.
    - **Collapse %:** set it, or take it from the collapsed lung (the default when one is given). E follows it through the calibrated rule, unless unlinked. p0 is shown as the rules' estimate, and the run finds the exact value.
    - **Pressure p0:** set p0 and E. The collapse % is shown as the rules' estimate, and the run gives the real one.
@@ -26,7 +26,8 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
 4. **Outputs.**
    - The sequence, coloured by displacement or by the error against the collapsed lung, with play and seek.
    - The inflated lung, the real collapsed lung (wireframe), the hilum and its rings.
-   - A results table: volumes, collapse % reached, E, p0, emphysema (your answer), lung density and emphysema volume from the CT, the smallest volume allowed and how much of the lung reached it, solves, time, wall penetration, and the errors (ASSD, mean, median, 95th percentile, max).
+   - With a tumour: the tumour (green) and its centroid (yellow point) played with the lung, its path (green line) and where it was in the inflated lung (faint green). The lung is then shown half transparent. *Show → Tumour* hides them.
+   - A results table: volumes, collapse % reached, E, p0, emphysema (your answer), lung density and emphysema volume from the CT, the smallest volume allowed and how much of the lung reached it, solves, time, wall penetration, the errors (ASSD, mean, median, 95th percentile, max) and, with a tumour, its volume, its centroid inflated and collapsed (RAS), its displacement, the depth of its centroid below the pleura, the distance of its edge to the pleura and the closest pleura point (RAS). Per frame: `out/runs/<run>/sequence/tumour_track.csv` (LPS).
 
    Without an output folder, the files go to a temporary folder that is deleted when the scene is closed. *Save outputs…* copies it.
 
@@ -37,7 +38,7 @@ On karl01 (Apple M2, Slicer 5.13 arm64), a whole run with the geometry, 40 % col
 Add the `LungCollapse` folder to *Edit → Application settings → Modules → Additional module paths*, or build the extension. The first *Apply* offers to install:
 
 - **torch**, from the *PyTorch* extension (Extensions Manager). On a Mac, use the **Apple Silicon** build of Slicer. The Intel build gets only torch 2.2.2, and the PyTorch extension then downgrades Slicer's numpy to 1.x.
-- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.2.0`. Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
+- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@exp/live-surgery-simulation` (this branch: version 0.2.1, not tagged yet; on `main` the pinned tag). Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
 
 Slicer's VTK is used; no second VTK is installed. The extension checks this.
 
@@ -71,7 +72,8 @@ After new fits, `main_calibrate.py --make-default` rewrites the file, and the pa
 ## Model and limits
 
 - The stiffness comes from the collapse % through a rule calibrated on 13 patients, collapse 23–86 %, supine CT to supine collapse. Outside that range it is an extrapolation, and the module says so.
-- The lateral decubitus position enters as a body force. The rule was not validated in that position.
+- Lateral decubitus and prone: the patient is turned with the lung inflated, then the lung collapses (eurelaps_lung 0.2.1, `physics.gravity.turn` "inflated"): the pleural gradient of the operating position is released, from the shape of the supine CT. The rule was not validated in these positions.
+- The tumour is passive (the lung's stiffness): its position follows the model's displacement field, which was calibrated on the shape of the lung surface, not on internal points.
 - The hilum is taken from the inflated lung. When a ring centre is more than 50 mm from the hilum, a warning is shown: check the rings.
 - The airways, arteries and veins are all required.
 - The limit of compression uses one φ for the whole lung; the trapped share of the emphysematous air (0.54) is a cohort estimate made at the end of a pneumothorax, an upper value for a deflation with suction. The pressure-driven mode with the limit is not validated against surgical CTs.

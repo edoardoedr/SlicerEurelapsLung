@@ -162,6 +162,8 @@ def SegScene(n, multi, tip):
 
 
 LUNG_TIP = ("One segment, or several (e.g. the lobes): they are merged into one lung")
+TUMOUR_TIP = ("Optional: a tumour (or any target) inside the lung to collapse; it moves with the lung "
+              "tissue (same stiffness) and is shown in the sequence")
 rows = [
     ("CT:", SourceRow("ct", NodeCombo("ctNodeSelector", ["vtkMRMLScalarVolumeNode"],
                                       toolTip="For display, as the reference of the segmentation, and for the limit of compression (lung density and emphysema volume are measured on it)"),
@@ -172,6 +174,10 @@ rows = [
     ("Arteries:", SourceRow("arteries", SegScene("arteries", False, ""),
                             Path("arteriesPathEdit", FILE_FILTERS, SEG_FILES))),
     ("Veins:", SourceRow("veins", SegScene("veins", False, ""), Path("veinsPathEdit", FILE_FILTERS, SEG_FILES))),
+    ("Tumour:", SourceRow("tumour", SegScene("tumour", False, TUMOUR_TIP), Path("tumourPathEdit", FILE_FILTERS,
+                                                                                 TUMOUR_TIP + ". " + SEG_FILES))),
+    (None, Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the "
+                                    "collapse (its centroid, depth below the pleura, closest pleura point).")),
     ("Lung to collapse:", W("QWidget", "sideWidget", layout=HBox(
         W("QRadioButton", "sideLeftRadio", text="Left", checked=True),
         W("QRadioButton", "sideRightRadio", text="Right"), HSpacer(), Label("sideNoteLabel", "", wrap=False),
@@ -300,7 +306,8 @@ results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
         W("QCheckBox", "showInflatedCheckBox", text="Inflated lung", checked=True),
         W("QCheckBox", "showPredictionCheckBox", text="Prediction", checked=True),
         W("QCheckBox", "showTargetCheckBox", text="Real collapsed", checked=True),
-        W("QCheckBox", "showHilumCheckBox", text="Hilum and rings", checked=True)), collapsed=False),
+        W("QCheckBox", "showHilumCheckBox", text="Hilum and rings", checked=True),
+        W("QCheckBox", "showTumourCheckBox", text="Tumour", checked=True)), collapsed=False),
 ))
 
 root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, collapse, advanced, results, Spacer()))

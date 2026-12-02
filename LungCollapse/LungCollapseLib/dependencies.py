@@ -14,8 +14,11 @@ import qt
 import slicer
 
 PACKAGE = "eurelaps_lung"
-PACKAGE_VERSION = "0.2.0"
-DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v%s" % PACKAGE_VERSION
+PACKAGE_VERSION = "0.2.1"                 # tumour tracking (inputs.tumour), lateral / prone turned inflated
+# branch exp/live-surgery-simulation: the package from the branch of the same name (no tag yet); on main this
+# goes back to the tag, "...lung_collapse.git@v%s" % PACKAGE_VERSION
+PACKAGE_REF = "exp/live-surgery-simulation"
+DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@%s" % PACKAGE_REF
 SETTING_SPEC = "LungCollapse/PackageSpec"
 
 
