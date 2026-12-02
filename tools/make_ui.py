@@ -201,10 +201,7 @@ tumour = Collapsible("tumourCollapsibleButton", "Tumour", VBox(
     Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the collapse. It "
                              "moves with the lung tissue (same stiffness): it does not change the collapse, and it is "
                              "compressed like the tissue around it."),
-    Label("tumourResultsLabel", ""),
     W("qMRMLTableView", "tumourTableView", visible=False),
-    W("qMRMLTableView", "tumourTrackTableView", visible=False,
-      toolTip="Frame by frame: where the tumour is at each stage of the collapse"),
 ), collapsed=False)
 
 # ------------------------------------------------------------------ Collapse

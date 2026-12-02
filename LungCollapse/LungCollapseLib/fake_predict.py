@@ -289,6 +289,8 @@ def main(argv=None):
         tumour_summary = dict(points=int(len(T0)), volume_mL=volume(tumour) / 1000, centroid_mm=T0.mean(0).tolist(),
                               points_outside_lung=0, max_outside_mm=0.0, space="LPS",
                               path_length_mm=last_row[16], frames=len(track),
+                              inflated=dict(depth_mm=track[0][11], edge_to_pleura_mm=track[0][12],
+                                            closest_pleura_mm=list(track[0][13:16]), volume_mL=volume(tumour) / 1000),
                               collapsed=dict(centroid_mm=list(last_row[4:7]), displacement_mm=list(last_row[7:10]),
                                              displacement_norm_mm=last_row[10], depth_mm=last_row[11],
                                              closest_pleura_mm=list(last_row[13:16]), edge_to_pleura_mm=last_row[12],

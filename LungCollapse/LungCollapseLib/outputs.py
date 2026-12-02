@@ -246,6 +246,7 @@ def load_run(out_dir, run_name, prefix="LungCollapse", color_by="displacement"):
         if color_by == "error" and maxima["error"] <= 0:
             color_by, array = "displacement", "Disp_mag_mm"
         _color_by(d, array, maxima[color_by])
+        nodes["legend"] = color_legend(proxy, color_by)
         browser.SetPlaybackRateFps(8.0)
         browser.SetPlaybackItemSkippingEnabled(False)
         browser.SetPlaybackLooped(False)
@@ -384,11 +385,33 @@ def _load_tumour_frames(seq_dir, browser, prefix, n_frames):
     return out
 
 
+LEGEND_TITLES = {"displacement": "Displacement (mm)", "error": "Error vs collapsed lung (mm)"}
+
+
+def color_legend(proxy, color_by):
+    """The colour bar of the lung's colouring (Slicer's colour legend on the proxy model), titled with what the
+    colours show. None if the Colors module offers no legends."""
+    try:
+        logic = slicer.modules.colors.logic()
+        legend = slicer.modules.colors.logic().GetColorLegendDisplayNode(proxy) or \
+            logic.AddDefaultColorLegendDisplayNode(proxy)
+    except Exception:
+        return None
+    if legend is None:
+        return None
+    legend.SetTitleText(LEGEND_TITLES.get(color_by, ""))
+    legend.SetLabelFormat("%.0f")
+    legend.SetNumberOfLabels(5)
+    legend.SetVisibility(True)
+    return legend
+
+
 def set_color_by(proxy, color_by, maxima):
     if proxy is None or proxy.GetDisplayNode() is None:
         return
     array = COLOR_ARRAYS[color_by]
     _color_by(proxy.GetDisplayNode(), array, maxima.get(color_by, 0.0))
+    color_legend(proxy, color_by)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -457,47 +480,29 @@ def summary_rows(summary, inflated_ml=None, asked=None):
     return rows
 
 
+TUMOUR_HEADERS = ("Tumour", "Inflated", "Collapsed", "Change")
+
+
 def tumour_rows(summary):
-    """[(quantity, value, unit)] of the tumour (Tumour section), [] without one. Coordinates in RAS."""
+    """The tumour's essentials, inflated next to collapsed: [(quantity, inflated, collapsed, change)];
+    [] without a tumour. Distance to the pleura = from the tumour's edge (its closest point)."""
     tu = summary.get("tumour") or {}
-    c = tu.get("collapsed")
+    c, i = tu.get("collapsed"), tu.get("inflated") or {}
     if not c:
         return []
-    ras = lambda v: (-v[0], -v[1], v[2])
-    rows = [("Displacement of the centroid (start -> end)", "%.1f" % c["displacement_norm_mm"], "mm")]
-    if tu.get("path_length_mm") is not None:
-        rows.append(("Distance travelled by the centroid", "%.1f" % tu["path_length_mm"], "mm"))
-    rows += [("Displacement (R, A, S)", "%.1f, %.1f, %.1f" % ras(c["displacement_mm"]), "mm"),
-             ("Volume, inflated", "%.2f" % tu["volume_mL"], "mL"),
-             ("Volume, collapsed", "%.2f" % c["volume_mL"], "mL")]
+    v0, v1 = tu.get("volume_mL"), c.get("volume_mL")
     change = c.get("volume_change_percent")
-    if change is None and tu.get("volume_mL"):
-        change = 100.0 * (c["volume_mL"] / tu["volume_mL"] - 1.0)
-    if change is not None:
-        rows.append(("Volume change", "%+.1f" % change, "%"))
-    rows += [("Centroid, inflated (RAS)", "%.1f, %.1f, %.1f" % ras(tu["centroid_mm"]), "mm"),
-             ("Centroid, collapsed (RAS)", "%.1f, %.1f, %.1f" % ras(c["centroid_mm"]), "mm"),
-             ("Depth of the centroid below the pleura", "%.1f" % c["depth_mm"], "mm"),
-             ("Edge of the tumour to the pleura", "%.1f" % c["edge_to_pleura_mm"], "mm"),
-             ("Closest pleura point (RAS)", "%.1f, %.1f, %.1f" % ras(c["closest_pleura_mm"]), "mm")]
-    if tu.get("points_outside_lung"):
-        rows.append(("Points outside the lung", "%d (up to %.1f mm)" % (tu["points_outside_lung"],
-                                                                     tu.get("max_outside_mm", 0.0)), ""))
+    if change is None and v0:
+        change = 100.0 * (v1 / v0 - 1.0)
+    rows = [("Volume [mL]", "%.2f" % v0, "%.2f" % v1, "%+.1f %%" % change if change is not None else "")]
+    e0, e1 = i.get("edge_to_pleura_mm"), c.get("edge_to_pleura_mm")
+    rows.append(("Distance to the pleura [mm]", "%.1f" % e0 if e0 is not None else "-", "%.1f" % e1,
+                 "%+.1f mm" % (e1 - e0) if e0 is not None else ""))
+    if tu.get("path_length_mm") is not None:
+        rows.append(("Distance travelled [mm]", "", "%.1f" % tu["path_length_mm"], ""))
+    else:                                                   # no sequence: only start -> end is known
+        rows.append(("Displacement [mm]", "", "%.1f" % c["displacement_norm_mm"], ""))
     return rows
-
-
-TRACK_TABLE = (("Load", "load_percent", "%.0f", "%"), ("Collapse", "collapse_percent", "%.1f", "%"),
-               ("Displacement", "disp_mm", "%.1f", "mm"), ("Distance travelled", "path_mm", "%.1f", "mm"),
-               ("Depth", "depth_mm", "%.1f", "mm"), ("Edge to pleura", "edge_to_pleura_mm", "%.1f", "mm"),
-               ("Volume change", "volume_change_percent", "%+.1f", "%"))
-
-
-def tumour_track_rows(track):
-    """(headers, rows) of the frame-by-frame tumour table from tumour_track.csv (missing columns skipped)."""
-    cols = [c for c in TRACK_TABLE if track and c[1] in track[0]]
-    headers = ["%s [%s]" % (title, unit) for title, _key, _fmt, unit in cols]
-    rows = [[fmt % r[key] for _title, key, fmt, _unit in cols] for r in track]
-    return headers, rows
 
 
 def results_table(rows, name="LungCollapse_results", headers=("Quantity", "Value", "Unit"), role="table"):

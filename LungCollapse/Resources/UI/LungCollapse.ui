@@ -1084,29 +1084,9 @@
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="tumourResultsLabel">
-        <property name="text">
-         <string/>
-        </property>
-        <property name="wordWrap">
-         <bool>true</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
        <widget class="qMRMLTableView" name="tumourTableView">
         <property name="visible">
          <bool>false</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="qMRMLTableView" name="tumourTrackTableView">
-        <property name="visible">
-         <bool>false</bool>
-        </property>
-        <property name="toolTip">
-         <string>Frame by frame: where the tumour is at each stage of the collapse</string>
         </property>
        </widget>
       </item>
@@ -2397,22 +2377,6 @@
    <sender>LungCollapse</sender>
    <signal>mrmlSceneChanged(vtkMRMLScene*)</signal>
    <receiver>tumourTableView</receiver>
-   <slot>setMRMLScene(vtkMRMLScene*)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>10</x>
-     <y>10</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>10</x>
-     <y>10</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>LungCollapse</sender>
-   <signal>mrmlSceneChanged(vtkMRMLScene*)</signal>
-   <receiver>tumourTrackTableView</receiver>
    <slot>setMRMLScene(vtkMRMLScene*)</slot>
    <hints>
     <hint type="sourcelabel">
