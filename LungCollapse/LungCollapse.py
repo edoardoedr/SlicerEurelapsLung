@@ -361,6 +361,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         self._inflatedMl = None
         self.ui.sequenceWidget.setVisible(False)
         self.ui.resultsTableView.setVisible(False)
+        self.ui.lungParametersLabel.setVisible(False)
+        self.ui.outputWhereLabel.text = ""
         self.showTumourTables(None)
         self.ui.saveOutputsButton.enabled = False
         if self.parent.isEntered:
@@ -993,9 +995,10 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self._results["collapse_percent"] = result.get("summary", {}).get("collapse_percent")
             self._results["compression"] = result.get("summary", {}).get("compression")
             self._results["tumour"] = result.get("summary", {}).get("tumour")
-            ui.stageLabel.text = _("Done in {t:.0f} s: {where}").format(
-                t=result.get("seconds", 0), where=(_("temporary folder") if result.get("is_temp")
-                                                   else str(result.get("work"))))
+            ui.stageLabel.text = _("Done in {t:.0f} s.").format(t=result.get("seconds", 0))
+            ui.outputWhereLabel.text = (_("Last run: temporary folder (Save outputs... to keep it).")
+                                        if result.get("is_temp") else
+                                        _("Last run saved in: {where}").format(where=str(result.get("work"))))
             self.showResults()
             p = self._parameterNode
             for n in SEG_INPUTS:                          # the 3D view shows the results; 2D keeps the inputs
@@ -1016,6 +1019,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         table = r.get("table")
         ui.resultsTableView.setMRMLTableNode(table)
         ui.resultsTableView.setVisible(table is not None)
+        ui.lungParametersLabel.setVisible(table is not None)
         if table is not None:
             ui.resultsTableView.resizeColumnsToContents()
             rows = table.GetNumberOfRows()
@@ -1037,10 +1041,11 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             lm.threeDWidget(0).threeDView().resetFocalPoint()
 
     def showTumourTables(self, table):
-        """The Tumour section's table (None = hidden)."""
+        """The tumour's table, under the lung parameters (None = hidden)."""
         view = self.ui.tumourTableView
         view.setMRMLTableNode(table)
         view.setVisible(table is not None)
+        self.ui.tumourResultsLabel.setVisible(table is not None)
         if table is not None:
             view.resizeColumnsToContents()
             view.setMinimumHeight(28 + 26 * table.GetNumberOfRows())
@@ -1080,6 +1085,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self.ui.sequenceWidget.setVisible(False)
             self.ui.resultsTableView.setMRMLTableNode(None)
             self.ui.resultsTableView.setVisible(False)
+            self.ui.lungParametersLabel.setVisible(False)
+            self.ui.outputWhereLabel.text = ""
             self.showTumourTables(None)
         self.updateGui()
 

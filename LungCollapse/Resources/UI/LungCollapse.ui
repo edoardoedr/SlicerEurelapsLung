@@ -2,7 +2,7 @@
 <ui version="4.0">
  <class>LungCollapse</class>
  <widget class="qMRMLWidget" name="LungCollapse">
-  <layout class="QVBoxLayout" name="vbox_91">
+  <layout class="QVBoxLayout" name="vbox_93">
    <item>
     <widget class="ctkCollapsibleButton" name="inputsCollapsibleButton">
      <property name="text">
@@ -1076,17 +1076,10 @@
       <item>
        <widget class="QLabel" name="tumourNoteLabel">
         <property name="text">
-         <string>Optional: a tumour inside the lung to collapse, followed through the collapse. It moves with the lung tissue (same stiffness): it does not change the collapse, and it is compressed like the tissue around it.</string>
+         <string>Optional: a tumour inside the lung to collapse, followed through the collapse. It moves with the lung tissue (same stiffness): it does not change the collapse, and it is compressed like the tissue around it. Its results are under Run and outputs.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="qMRMLTableView" name="tumourTableView">
-        <property name="visible">
-         <bool>false</bool>
         </property>
        </widget>
       </item>
@@ -1875,52 +1868,9 @@
      <property name="collapsed">
       <bool>false</bool>
      </property>
-     <layout class="QVBoxLayout" name="vbox_89">
+     <layout class="QVBoxLayout" name="vbox_91">
       <item>
-       <layout class="QFormLayout" name="form_81">
-        <property name="leftMargin">
-         <number>0</number>
-        </property>
-        <property name="topMargin">
-         <number>0</number>
-        </property>
-        <property name="rightMargin">
-         <number>0</number>
-        </property>
-        <property name="bottomMargin">
-         <number>0</number>
-        </property>
-        <item row="0" column="0">
-         <widget class="QLabel" name="label_80">
-          <property name="text">
-           <string>Output folder:</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="1">
-         <widget class="ctkPathLineEdit" name="outputDirPathLineEdit">
-          <property name="filters">
-           <set>ctkPathLineEdit::Dirs|ctkPathLineEdit::Drives|ctkPathLineEdit::NoDot|ctkPathLineEdit::NoDotDot</set>
-          </property>
-          <property name="toolTip">
-           <string>Keeps every file of the run. Empty = temporary folder</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="0" colspan="2">
-         <widget class="QLabel" name="outputNoteLabel">
-          <property name="text">
-           <string>Empty = temporary folder, deleted when the scene is closed.</string>
-          </property>
-          <property name="wordWrap">
-           <bool>true</bool>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="hbox_82">
+       <layout class="QHBoxLayout" name="hbox_80">
         <item>
          <widget class="QPushButton" name="applyButton">
           <property name="text">
@@ -1942,19 +1892,6 @@
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="saveOutputsButton">
-          <property name="text">
-           <string>Save outputs...</string>
-          </property>
-          <property name="enabled">
-           <bool>false</bool>
-          </property>
-          <property name="toolTip">
-           <string>Copy the temporary work folder to a folder of your choice</string>
-          </property>
-         </widget>
-        </item>
-        <item>
          <widget class="QPushButton" name="removeResultsButton">
           <property name="text">
            <string>Remove results</string>
@@ -1963,7 +1900,7 @@
            <bool>false</bool>
           </property>
           <property name="toolTip">
-           <string>Remove this run's results from the scene (its folder and everything in it). Rename the folder in the Data module to keep a run: a renamed folder is never replaced or removed</string>
+           <string>Remove the results of all the runs from the scene (their folders and everything in them). Files on disk are not touched. A folder renamed in the Data module is kept</string>
           </property>
          </widget>
         </item>
@@ -2000,6 +1937,89 @@
        </widget>
       </item>
       <item>
+       <layout class="QFormLayout" name="form_82">
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item row="0" column="0">
+         <widget class="QLabel" name="label_81">
+          <property name="text">
+           <string>Output folder:</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="ctkPathLineEdit" name="outputDirPathLineEdit">
+          <property name="filters">
+           <set>ctkPathLineEdit::Dirs|ctkPathLineEdit::Drives|ctkPathLineEdit::NoDot|ctkPathLineEdit::NoDotDot</set>
+          </property>
+          <property name="toolTip">
+           <string>Keeps every file of the run. Empty = temporary folder</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="0" colspan="2">
+         <widget class="QLabel" name="outputNoteLabel">
+          <property name="text">
+           <string>Empty = temporary folder, deleted when the scene is closed.</string>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="0" colspan="2">
+         <widget class="QLabel" name="outputWhereLabel">
+          <property name="text">
+           <string/>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="hbox_84">
+        <item>
+         <widget class="QPushButton" name="saveOutputsButton">
+          <property name="text">
+           <string>Save outputs...</string>
+          </property>
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="toolTip">
+           <string>Copy the temporary work folder to a folder of your choice</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="hspacer_83">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
        <widget class="ctkCollapsibleGroupBox" name="logGroupBox">
         <property name="title">
          <string>Log</string>
@@ -2007,7 +2027,7 @@
         <property name="collapsed">
          <bool>true</bool>
         </property>
-        <layout class="QVBoxLayout" name="vbox_83">
+        <layout class="QVBoxLayout" name="vbox_85">
          <item>
           <widget class="QPlainTextEdit" name="logTextEdit">
            <property name="readOnly">
@@ -2022,7 +2042,34 @@
        </widget>
       </item>
       <item>
+       <widget class="QLabel" name="lungParametersLabel">
+        <property name="text">
+         <string>&lt;b&gt;Lung parameters&lt;/b&gt;</string>
+        </property>
+        <property name="visible">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="qMRMLTableView" name="resultsTableView">
+        <property name="visible">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="tumourResultsLabel">
+        <property name="text">
+         <string>&lt;b&gt;Tumour&lt;/b&gt;</string>
+        </property>
+        <property name="visible">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="qMRMLTableView" name="tumourTableView">
         <property name="visible">
          <bool>false</bool>
         </property>
@@ -2033,7 +2080,7 @@
         <property name="visible">
          <bool>false</bool>
         </property>
-        <layout class="QVBoxLayout" name="vbox_87">
+        <layout class="QVBoxLayout" name="vbox_89">
          <property name="leftMargin">
           <number>0</number>
          </property>
@@ -2048,7 +2095,7 @@
          </property>
          <item>
           <widget class="QWidget" name="sequencePlaceholder">
-           <layout class="QVBoxLayout" name="vbox_84">
+           <layout class="QVBoxLayout" name="vbox_86">
             <property name="leftMargin">
              <number>0</number>
             </property>
@@ -2065,7 +2112,7 @@
           </widget>
          </item>
          <item>
-          <layout class="QHBoxLayout" name="hbox_86">
+          <layout class="QHBoxLayout" name="hbox_88">
            <item>
             <widget class="QLabel" name="colorByLabel">
              <property name="text">
@@ -2091,7 +2138,7 @@
             </widget>
            </item>
            <item>
-            <spacer name="hspacer_85">
+            <spacer name="hspacer_87">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
@@ -2116,7 +2163,7 @@
         <property name="collapsed">
          <bool>false</bool>
         </property>
-        <layout class="QHBoxLayout" name="hbox_88">
+        <layout class="QHBoxLayout" name="hbox_90">
          <item>
           <widget class="QCheckBox" name="showCtCheckBox">
            <property name="text">
@@ -2184,7 +2231,7 @@
     </widget>
    </item>
    <item>
-    <spacer name="spacer_90">
+    <spacer name="spacer_92">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
      </property>
@@ -2376,7 +2423,7 @@
   <connection>
    <sender>LungCollapse</sender>
    <signal>mrmlSceneChanged(vtkMRMLScene*)</signal>
-   <receiver>tumourTableView</receiver>
+   <receiver>resultsTableView</receiver>
    <slot>setMRMLScene(vtkMRMLScene*)</slot>
    <hints>
     <hint type="sourcelabel">
@@ -2392,7 +2439,7 @@
   <connection>
    <sender>LungCollapse</sender>
    <signal>mrmlSceneChanged(vtkMRMLScene*)</signal>
-   <receiver>resultsTableView</receiver>
+   <receiver>tumourTableView</receiver>
    <slot>setMRMLScene(vtkMRMLScene*)</slot>
    <hints>
     <hint type="sourcelabel">

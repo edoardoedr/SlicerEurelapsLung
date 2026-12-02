@@ -200,8 +200,7 @@ tumour = Collapsible("tumourCollapsibleButton", "Tumour", VBox(
          margins=0),
     Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the collapse. It "
                              "moves with the lung tissue (same stiffness): it does not change the collapse, and it is "
-                             "compressed like the tissue around it."),
-    W("qMRMLTableView", "tumourTableView", visible=False),
+                             "compressed like the tissue around it. Its results are under Run and outputs."),
 ), collapsed=False)
 
 # ------------------------------------------------------------------ Collapse
@@ -288,23 +287,27 @@ advanced = Collapsible("advancedCollapsibleButton", "Advanced", Form(
 
 # ------------------------------------------------------------------ Run and outputs
 results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
-    Form(("Output folder:", Path("outputDirPathLineEdit", DIR_FILTERS,
-                                 "Keeps every file of the run. Empty = temporary folder")),
-         (None, Label("outputNoteLabel", "Empty = temporary folder, deleted when the scene is closed.")),
-         margins=0),
     HBox(W("QPushButton", "applyButton", text="Apply", enabled=False),
          W("QPushButton", "cancelButton", text="Cancel", enabled=False),
-         W("QPushButton", "saveOutputsButton", text="Save outputs...", enabled=False,
-           toolTip="Copy the temporary work folder to a folder of your choice"),
          W("QPushButton", "removeResultsButton", text="Remove results", enabled=False,
-           toolTip="Remove this run's results from the scene (its folder and everything in it). Rename the "
-                   "folder in the Data module to keep a run: a renamed folder is never replaced or removed")),
+           toolTip="Remove the results of all the runs from the scene (their folders and everything in them). "
+                   "Files on disk are not touched. A folder renamed in the Data module is kept")),
     W("QProgressBar", "progressBar", value=0, visible=False),
     Label("stageLabel", ""),
     Label("warningsLabel", ""),
+    Form(("Output folder:", Path("outputDirPathLineEdit", DIR_FILTERS,
+                                 "Keeps every file of the run. Empty = temporary folder")),
+         (None, Label("outputNoteLabel", "Empty = temporary folder, deleted when the scene is closed.")),
+         (None, Label("outputWhereLabel", "")),
+         margins=0),
+    HBox(W("QPushButton", "saveOutputsButton", text="Save outputs...", enabled=False,
+           toolTip="Copy the temporary work folder to a folder of your choice"), HSpacer()),
     Group("logGroupBox", "Log", VBox(W("QPlainTextEdit", "logTextEdit", readOnly=True,
                                        maximumBlockCount=2000)), collapsed=True),
+    W("QLabel", "lungParametersLabel", text="<b>Lung parameters</b>", visible=False),
     W("qMRMLTableView", "resultsTableView", visible=False),
+    W("QLabel", "tumourResultsLabel", text="<b>Tumour</b>", visible=False),
+    W("qMRMLTableView", "tumourTableView", visible=False),
     W("QWidget", "sequenceWidget", layout=VBox(
         W("QWidget", "sequencePlaceholder", layout=VBox(margins=0)),
         HBox(W("QLabel", "colorByLabel", text="Colour:"), Combo("colorByComboBox",
