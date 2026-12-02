@@ -1919,6 +1919,19 @@
           </property>
          </widget>
         </item>
+        <item>
+         <widget class="QPushButton" name="removeResultsButton">
+          <property name="text">
+           <string>Remove results</string>
+          </property>
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="toolTip">
+           <string>Remove this run's results from the scene (its folder and everything in it). Rename the folder in the Data module to keep a run: a renamed folder is never replaced or removed</string>
+          </property>
+         </widget>
+        </item>
        </layout>
       </item>
       <item>

@@ -29,7 +29,9 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    - With a tumour: the tumour (green) and its centroid (yellow point) played with the lung, its path (green line) and where it was in the inflated lung (faint green). The lung is then shown half transparent. *Show → Tumour* hides them.
    - A results table: volumes, collapse % reached, E, p0, emphysema (your answer), lung density and emphysema volume from the CT, the smallest volume allowed and how much of the lung reached it, solves, time, wall penetration, the errors (ASSD, mean, median, 95th percentile, max) and, with a tumour, its volume, its centroid inflated and collapsed (RAS), its displacement, the depth of its centroid below the pleura, the distance of its edge to the pleura and the closest pleura point (RAS). Per frame: `out/runs/<run>/sequence/tumour_track.csv` (LPS).
 
-   Without an output folder, the files go to a temporary folder that is deleted when the scene is closed. *Save outputs…* copies it.
+   All the results of a run are in **one folder** of the Data module (e.g. `Lung Collapse · karl08 left · lateral · 50 % · 16:31`). The next *Apply* replaces it; *Remove results* removes it. To **keep a run**, rename its folder: a renamed folder is never replaced or removed by the module (delete it yourself when done). Deleting a run's folder (or its sequence browser) in the Data module removes the whole run, nothing is left or re-created.
+
+   Without an output folder, the files go to a temporary folder that is deleted when the scene is closed. *Save outputs…* copies it. On disk each position has its own run folder (`pred_50`, `pred_50_lateral`, `pred_50_prone`).
 
 On karl01 (Apple M2, Slicer 5.13 arm64), a whole run with the geometry, 40 % collapse and 10 frames takes 45 s.
 

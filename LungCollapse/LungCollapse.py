@@ -320,6 +320,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.applyButton.clicked.connect(self.onApply)
         ui.cancelButton.clicked.connect(self.onCancel)
         ui.saveOutputsButton.clicked.connect(self.onSaveOutputs)
+        ui.removeResultsButton.clicked.connect(self.onRemoveResults)
         ui.showConfigButton.clicked.connect(self.onShowConfig)
         ui.colorByComboBox.currentIndexChanged.connect(self.onColorBy)
         for cb in (ui.showCtCheckBox, ui.showInflatedCheckBox, ui.showPredictionCheckBox, ui.showTargetCheckBox,
@@ -871,6 +872,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.saveOutputsButton.enabled = (not running and self.logic.workFolders.temp is not None
                                         and self._results is not None and self._results.get("is_temp", False))
         ui.showConfigButton.enabled = self._lastConfig is not None and os.path.isfile(self._lastConfig)
+        ui.removeResultsButton.enabled = not running and bool(lcoutputs.run_folders() or lcoutputs.output_nodes())
         for w in (ui.inputsCollapsibleButton, ui.collapseCollapsibleButton, ui.advancedCollapsibleButton,
                   ui.outputDirPathLineEdit):
             w.enabled = not running
@@ -1044,6 +1046,18 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         for mk in r.get("hilum", []):
             show(mk, ui.showHilumCheckBox.checked)
 
+    def onRemoveResults(self):
+        """Remove the current run's results (folder and nodes); renamed (kept) runs stay."""
+        with slicer.util.tryWithErrorDisplay(_("Failed to remove the results."), waitCursor=True):
+            self.playWidget.setMRMLSequenceBrowserNode(None)
+            self.seekWidget.setMRMLSequenceBrowserNode(None)
+            lcoutputs.remove_outputs()
+            self._results = None
+            self.ui.sequenceWidget.setVisible(False)
+            self.ui.resultsTableView.setMRMLTableNode(None)
+            self.ui.resultsTableView.setVisible(False)
+        self.updateGui()
+
     def onSaveOutputs(self):
         dest = qt.QFileDialog.getExistingDirectory(slicer.util.mainWindow(), _("Save the outputs in"))
         if not dest:
@@ -1100,6 +1114,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         self.runner = None
         self.backend = os.environ.get("LUNGCOLLAPSE_BACKEND", "auto")   # auto | fake | package
         self._closeObserver = slicer.mrmlScene.AddObserver(slicer.mrmlScene.EndCloseEvent, self._onSceneClosed)
+        self._removeObserver = slicer.mrmlScene.AddObserver(slicer.vtkMRMLScene.NodeRemovedEvent, self._onNodeRemoved)
         slicer.app.connect("aboutToQuit()", self._onQuit)
 
     def getParameterNode(self):
@@ -1109,6 +1124,11 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         self.cancel()
         self.workFolders.discard()
         self._inputs = {}
+
+    @vtk.calldata_type(vtk.VTK_OBJECT)
+    def _onNodeRemoved(self, caller, event, node):
+        """The user deleted a run's folder, browser or sequence: the rest of the run goes too (outputs.py)."""
+        lcoutputs.on_node_removed(node)
 
     def _onQuit(self):
         self.cancel()
@@ -1407,6 +1427,9 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             run_name = "pred_p0_%d" % round(params["physics.collapse.p0_Pa"])
         else:
             run_name = "pred_target" if pct == "target" else ("pred_%g" % round(float(pct), 1)).replace(".", "p")
+        position = params.get("physics.gravity.collapse") or "supine"
+        if position != "supine":                              # another position: its own run folder on disk
+            run_name += "_" + ("lateral" if position.endswith("lateral") else position)
         program, args, env = self.command(work, params, run_name, steps)
         progress = lcprocess.Progress()
         inflated_ml = lcinputs.volume_ml(surfaces["inflated"])
@@ -1418,6 +1441,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
                   "config": str(config_path), "inflated_ml": inflated_ml, "asked": pct,
                   "p0_given": params.get("physics.collapse.p0_Pa"), "name": params["name"],
                   "side": params["side"], "warnings": list(warnings), "inflated_surface": surfaces["inflated"],
+                  "position": params.get("physics.gravity.collapse"),
                   "steps": steps, "fake": not self.use_package()}
 
         def on_line(line):
@@ -1497,7 +1521,33 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
     def loadResults(self, result, colorBy="displacement"):
         """Outputs of a finished run into the scene; returns {role: node}."""
         prefix = "LungCollapse_%s_%s" % (result.get("name", "lung"), result.get("side", ""))
-        lcoutputs.remove_outputs()
+        folder = lcoutputs.begin_run(self.runTitle(result))   # the previous run goes, unless its folder was renamed
+        try:
+            nodes = self._loadResults(result, prefix, colorBy)
+        finally:
+            nodes_run = lcoutputs.end_run(folder)
+        nodes["folder"], nodes["run"] = folder, nodes_run
+        return nodes
+
+    @staticmethod
+    def runTitle(result):
+        """The run's folder name: what was asked, the position, the time."""
+        pos = {"supine": "supine", "prone": "prone", "left_lateral": "lateral", "right_lateral": "lateral"}.get(
+            result.get("position") or "", result.get("position") or "")
+        asked = result.get("asked")
+        if asked == "target":
+            what = "collapse of the real collapsed lung"
+        elif asked is not None:
+            what = "%g %%" % round(float(asked), 1)
+        elif result.get("p0_given") is not None:
+            what = "p0 %.0f Pa" % result["p0_given"]
+        else:
+            what = ""
+        parts = ["Lung Collapse", "%s %s" % (result.get("name", "lung"), result.get("side", "")), pos, what,
+                 time.strftime("%H:%M:%S")]
+        return " · ".join(x for x in parts if x)
+
+    def _loadResults(self, result, prefix, colorBy):
         nodes = lcoutputs.load_run(result["out_dir"], result["run_name"], prefix=prefix, color_by=colorBy)
         if result.get("inflated_surface") is not None:
             nodes["inflated"] = lcoutputs.add_polydata_model(result["inflated_surface"], prefix + "_inflated",
@@ -1648,6 +1698,36 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertLess(np.abs(T0.mean(0) - np.array([-95.0, 0.0, -40.0])).max(), 1.0)   # frame 0: where it was, RAS
         rows = [tnodes["table"].GetCellText(i, 0) for i in range(tnodes["table"].GetNumberOfRows())]
         self.assertIn("Tumour displacement", rows)
+        # one folder per run, replaced by the next run; a renamed folder is kept; removing a run leaves nothing
+        sh = slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
+        self.assertEqual(len(lcoutputs.run_folders()), 1)
+        folder = tnodes["folder"]
+        kids = vtk.vtkIdList()
+        sh.GetItemChildren(folder, kids, True)
+        inside = {sh.GetItemDataNode(kids.GetId(i)).GetID() for i in range(kids.GetNumberOfIds())
+                  if sh.GetItemDataNode(kids.GetId(i)) is not None}
+        for key in ("proxy", "table", "inflated", "tumour_proxy", "predicted"):
+            self.assertIn(tnodes[key].GetID(), inside, key)
+        again = logic.loadResults(rt)
+        self.assertEqual(len(lcoutputs.run_folders()), 1)
+        self.assertFalse(slicer.mrmlScene.IsNodePresent(tnodes["proxy"]))
+        self.assertFalse(slicer.mrmlScene.IsNodePresent(tnodes["browser"]))
+        sh.SetItemName(again["folder"], "kept by the user")
+        third = logic.loadResults(rt)
+        self.assertTrue(slicer.mrmlScene.IsNodePresent(again["proxy"]))     # the renamed run stays
+        self.assertEqual(len(lcoutputs.run_folders()), 1)                    # ... and is no longer managed
+        n_before = slicer.mrmlScene.GetNumberOfNodes()
+        lcoutputs.remove_outputs()
+        self.assertEqual(lcoutputs.output_nodes(), [])
+        self.assertFalse(slicer.mrmlScene.IsNodePresent(third["browser"]))
+        self.assertTrue(slicer.mrmlScene.IsNodePresent(again["browser"]))
+        self.assertLess(slicer.mrmlScene.GetNumberOfNodes(), n_before)
+        # deleting the browser of a run (as deleting its folder in the Data module does) removes the rest
+        fourth = logic.loadResults(rt)
+        slicer.mrmlScene.RemoveNode(fourth["browser"])
+        slicer.app.processEvents()
+        self.assertEqual(lcoutputs.output_nodes(), [])
+        self.assertEqual(lcoutputs.run_folders(), [])
         # p0 given (and E): the collapse % is the result
         p0params = dict(params, collapse_percent=None, **{"physics.collapse.p0_Pa": 330.0, "physics.E_Pa": 800.0})
         r0 = logic.runSync(p0params, timeout_s=120)

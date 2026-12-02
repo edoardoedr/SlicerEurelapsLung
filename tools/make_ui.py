@@ -288,7 +288,10 @@ results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
     HBox(W("QPushButton", "applyButton", text="Apply", enabled=False),
          W("QPushButton", "cancelButton", text="Cancel", enabled=False),
          W("QPushButton", "saveOutputsButton", text="Save outputs...", enabled=False,
-           toolTip="Copy the temporary work folder to a folder of your choice")),
+           toolTip="Copy the temporary work folder to a folder of your choice"),
+         W("QPushButton", "removeResultsButton", text="Remove results", enabled=False,
+           toolTip="Remove this run's results from the scene (its folder and everything in it). Rename the "
+                   "folder in the Data module to keep a run: a renamed folder is never replaced or removed")),
     W("QProgressBar", "progressBar", value=0, visible=False),
     Label("stageLabel", ""),
     Label("warningsLabel", ""),

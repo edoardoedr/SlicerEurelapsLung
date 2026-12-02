@@ -5,21 +5,33 @@ the same sequence browser, its path), the results table. Everything is loaded in
 
 import json
 import os
+import time
 from pathlib import Path
 
+import qt
 import vtk
 
 import slicer
 
 from .inputs import read_surface_file
 
-ATTRIBUTE = "LungCollapse.Output"
+ATTRIBUTE = "LungCollapse.Output"          # role of an output node of the current run
+RUN = "LungCollapse.Run"                   # the run it belongs to (also on the run's folder)
+AUTO_NAME = "LungCollapse.AutoName"        # the folder's name as the module made it
+KEPT = "LungCollapse.Kept"                 # a run kept by the user (its folder renamed)
 COLORS = "vtkMRMLColorTableNodeFileColdToHotRainbow.txt"
 COLOR_ARRAYS = {"displacement": "Disp_mag_mm", "error": "Error_mm"}
+_STATE = {"run": None, "removing": False}
+
+
+def _sh():
+    return slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
 
 
 def _tag(node, role):
     node.SetAttribute(ATTRIBUTE, role)
+    if _STATE["run"]:
+        node.SetAttribute(RUN, _STATE["run"])
     # not linked to the files of the (maybe temporary) work folder
     sn = node.GetStorageNode() if hasattr(node, "GetStorageNode") else None
     if sn is not None:
@@ -28,22 +40,141 @@ def _tag(node, role):
     return node
 
 
-def output_nodes(role=None):
+def output_nodes(role=None, run=None):
     out = []
     scene = slicer.mrmlScene
     for i in range(scene.GetNumberOfNodes()):
         n = scene.GetNthNode(i)
         r = n.GetAttribute(ATTRIBUTE) if n is not None else None
-        if r and (role is None or r == role):
+        if r and (role is None or r == role) and (run is None or n.GetAttribute(RUN) == run):
             out.append(n)
     return out
 
 
+def run_folders():
+    """[(folder item, run id)] of the runs the module manages (not the kept ones)."""
+    sh = _sh()
+    ids = vtk.vtkIdList()
+    sh.GetItemChildren(sh.GetSceneItemID(), ids, True)
+    out = []
+    for i in range(ids.GetNumberOfIds()):
+        item = ids.GetId(i)
+        if sh.GetItemAttribute(item, ATTRIBUTE) == "folder":
+            out.append((item, sh.GetItemAttribute(item, RUN)))
+    return out
+
+
+def _nodes_of_run(run, folder=None):
+    """The data nodes of a run: tagged with it, and anything under its folder."""
+    nodes = {n.GetID(): n for n in output_nodes(run=run)} if run else {}
+    if folder is not None:
+        sh = _sh()
+        ids = vtk.vtkIdList()
+        sh.GetItemChildren(folder, ids, True)
+        for i in range(ids.GetNumberOfIds()):
+            n = sh.GetItemDataNode(ids.GetId(i))
+            if n is not None:
+                nodes[n.GetID()] = n
+    return list(nodes.values())
+
+
+def _remove_nodes(nodes):
+    """Remove nodes in an order that leaves nothing behind: the sequence browsers first (a browser re-creates
+    the proxies removed before it), then the sequences, then the rest."""
+    scene = slicer.mrmlScene
+    nodes = list(nodes)
+    for b in [n for n in nodes if n.IsA("vtkMRMLSequenceBrowserNode") and scene.IsNodePresent(n)]:
+        for i in range(b.GetNumberOfSynchronizedSequenceNodes()):     # its proxies, whatever their tags
+            px = b.GetProxyNode(b.GetNthSynchronizedSequenceNode(i))
+            if px is not None:
+                nodes.append(px)
+    rank = lambda n: 0 if n.IsA("vtkMRMLSequenceBrowserNode") else 1 if n.IsA("vtkMRMLSequenceNode") else 2
+    for n in sorted(nodes, key=rank):
+        if not scene.IsNodePresent(n):
+            continue
+        if n.IsA("vtkMRMLSequenceBrowserNode"):
+            n.SetPlaybackActive(False)
+        scene.RemoveNode(n)
+
+
+def _keep(folder, run):
+    """A run whose folder the user renamed: left in the scene, no longer managed (never replaced or removed)."""
+    sh = _sh()
+    for n in _nodes_of_run(run, folder):
+        n.RemoveAttribute(ATTRIBUTE)
+        n.RemoveAttribute(RUN)
+        n.SetAttribute(KEPT, run or "1")
+        if n.IsA("vtkMRMLSequenceBrowserNode"):
+            n.SetPlaybackActive(False)
+    sh.RemoveItemAttribute(folder, ATTRIBUTE)
+    sh.RemoveItemAttribute(folder, RUN)
+    sh.SetItemAttribute(folder, KEPT, run or "1")
+
+
+def remove_run(run, folder=None):
+    """Remove a run: its nodes (browser first) and its folder."""
+    if _STATE["removing"]:
+        return
+    _STATE["removing"] = True
+    try:
+        sh = _sh()
+        if folder is None:
+            folder = next((f for f, r in run_folders() if r == run), None)
+        _remove_nodes(_nodes_of_run(run, folder))
+        if folder is not None and folder != sh.GetInvalidItemID() and sh.GetItemName(folder):
+            sh.RemoveItem(folder, False, False)
+    finally:
+        _STATE["removing"] = False
+
+
 def remove_outputs():
-    """Remove the nodes of an earlier run (sequence, browser, models, markups, table)."""
-    for n in output_nodes():
-        if slicer.mrmlScene.IsNodePresent(n):
-            slicer.mrmlScene.RemoveNode(n)
+    """Clear the previous run before a new one: its folder and every node of it. A folder the user renamed
+    is kept (and no longer managed). Also removes output nodes left without a folder (older versions)."""
+    sh = _sh()
+    for folder, run in run_folders():
+        if sh.GetItemName(folder) != sh.GetItemAttribute(folder, AUTO_NAME):
+            _keep(folder, run)
+        else:
+            remove_run(run, folder)
+    _remove_nodes(output_nodes())
+
+
+def begin_run(title):
+    """Start loading a run: clear the previous one, open the run's folder; the nodes made until end_run go
+    into it. Returns the folder item."""
+    remove_outputs()
+    run = "run_%d" % int(time.time() * 1000)
+    _STATE["run"] = run
+    sh = _sh()
+    folder = sh.CreateFolderItem(sh.GetSceneItemID(), title)
+    sh.SetItemAttribute(folder, ATTRIBUTE, "folder")
+    sh.SetItemAttribute(folder, RUN, run)
+    sh.SetItemAttribute(folder, AUTO_NAME, title)
+    sh.SetItemExpanded(folder, False)
+    return folder
+
+
+def end_run(folder):
+    """Every node of the current run under its folder; the run is complete."""
+    sh = _sh()
+    run = _STATE["run"]
+    for n in output_nodes(run=run):
+        item = sh.GetItemByDataNode(n)
+        if item:
+            sh.SetItemParent(item, folder)
+    _STATE["run"] = None
+    return run
+
+
+def on_node_removed(node):
+    """Scene observer: the browser or a sequence of a managed run removed by the user (e.g. deleting the run's
+    folder in the Data module) removes the whole run, so that nothing of it is left or re-created. Removing a
+    single model (a path, the table) removes only that."""
+    if _STATE["removing"] or node is None:
+        return
+    run = node.GetAttribute(RUN)
+    if run and node.GetAttribute(ATTRIBUTE) in ("browser", "sequence", "tumour_sequence"):
+        qt.QTimer.singleShot(0, lambda run=run: remove_run(run))
 
 
 def _load_model(path, name, role):
@@ -227,7 +358,7 @@ def _load_tumour_frames(seq_dir, browser, prefix, n_frames):
     slicer.modules.sequences.logic().UpdateProxyNodesFromSequences(browser)
     tp = browser.GetProxyNode(tseq)
     tp.SetName(prefix + "_tumour")
-    _tag(tp, "tumour")
+    _tag(tp, "tumour_proxy")
     tp.CreateDefaultDisplayNodes()
     tp.GetDisplayNode().SetColor(*TUMOUR_COLOR)
     tp.GetDisplayNode().SetScalarVisibility(False)
@@ -236,7 +367,7 @@ def _load_tumour_frames(seq_dir, browser, prefix, n_frames):
     if cseq is not None:
         cp = browser.GetProxyNode(cseq)
         cp.SetName(prefix + "_tumour_centroid")
-        _tag(cp, "tumour")
+        _tag(cp, "tumour_proxy")
         cp.CreateDefaultDisplayNodes()
         cd = cp.GetDisplayNode()
         cd.SetSelectedColor(*CENTROID_COLOR)
