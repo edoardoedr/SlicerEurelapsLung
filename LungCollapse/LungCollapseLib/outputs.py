@@ -428,8 +428,27 @@ def color_legend(proxy, color_by):
     legend.SetTitleText(LEGEND_TITLES.get(color_by, ""))
     legend.SetLabelFormat("%.0f")
     legend.SetNumberOfLabels(5)
+    _legend_style(legend)
     legend.SetVisibility(True)
     return legend
+
+
+LEGEND_SIZE = (0.07, 0.28)       # width, height as fractions of the view (Slicer's default 0.15 x 0.5)
+LEGEND_FONT = (11, 10)           # title, labels (points)
+
+
+def _legend_style(legend):
+    """The legend in the 3D views only (not over the slices), small."""
+    views = slicer.mrmlScene.GetNodesByClass("vtkMRMLViewNode")
+    legend.RemoveAllViewNodeIDs()
+    for i in range(views.GetNumberOfItems()):
+        legend.AddViewNodeID(views.GetItemAsObject(i).GetID())
+    try:
+        legend.SetSize(*LEGEND_SIZE)
+        legend.GetTitleTextProperty().SetFontSize(LEGEND_FONT[0])
+        legend.GetLabelTextProperty().SetFontSize(LEGEND_FONT[1])
+    except AttributeError:      # older Slicer: default size
+        pass
 
 
 def set_color_by(proxy, color_by, maxima):

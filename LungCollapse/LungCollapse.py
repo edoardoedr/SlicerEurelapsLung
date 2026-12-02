@@ -1733,6 +1733,8 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertEqual(rows, ["Volume [mL]", "Distance to the pleura [mm]", "Distance travelled [mm]"])
         self.assertEqual(tnodes["tumour_table"].GetNumberOfColumns(), 4)
         self.assertIsNotNone(tnodes.get("legend"))
+        self.assertTrue(all(slicer.mrmlScene.GetNodeByID(v).IsA("vtkMRMLViewNode")
+                            for v in tnodes["legend"].GetViewNodeIDs()))    # 3D views only
         main_rows = [tnodes["table"].GetCellText(i, 0) for i in range(tnodes["table"].GetNumberOfRows())]
         self.assertFalse(any("umour" in r for r in main_rows))       # the tumour has its own section
         # one folder per run, replaced by the next run; a renamed folder is kept; removing a run leaves nothing
