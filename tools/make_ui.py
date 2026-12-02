@@ -174,10 +174,6 @@ rows = [
     ("Arteries:", SourceRow("arteries", SegScene("arteries", False, ""),
                             Path("arteriesPathEdit", FILE_FILTERS, SEG_FILES))),
     ("Veins:", SourceRow("veins", SegScene("veins", False, ""), Path("veinsPathEdit", FILE_FILTERS, SEG_FILES))),
-    ("Tumour:", SourceRow("tumour", SegScene("tumour", False, TUMOUR_TIP), Path("tumourPathEdit", FILE_FILTERS,
-                                                                                 TUMOUR_TIP + ". " + SEG_FILES))),
-    (None, Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the "
-                                    "collapse (its centroid, depth below the pleura, closest pleura point).")),
     ("Lung to collapse:", W("QWidget", "sideWidget", layout=HBox(
         W("QRadioButton", "sideLeftRadio", text="Left", checked=True),
         W("QRadioButton", "sideRightRadio", text="Right"), HSpacer(), Label("sideNoteLabel", "", wrap=False),
@@ -196,6 +192,20 @@ inputs = Collapsible("inputsCollapsibleButton", "Inputs", VBox(
     W("QCheckBox", "removeLoadedCheckBox", text="Remove the inputs loaded from files after the run",
       toolTip="Remove from the scene the files loaded by this module once the run is done"),
     Label("inputStatusLabel", "")))
+
+# ------------------------------------------------------------------ Tumour
+tumour = Collapsible("tumourCollapsibleButton", "Tumour", VBox(
+    Form(("Tumour:", SourceRow("tumour", SegScene("tumour", False, TUMOUR_TIP),
+                               Path("tumourPathEdit", FILE_FILTERS, TUMOUR_TIP + ". " + SEG_FILES))),
+         margins=0),
+    Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the collapse. It "
+                             "moves with the lung tissue (same stiffness): it does not change the collapse, and it is "
+                             "compressed like the tissue around it."),
+    Label("tumourResultsLabel", ""),
+    W("qMRMLTableView", "tumourTableView", visible=False),
+    W("qMRMLTableView", "tumourTrackTableView", visible=False,
+      toolTip="Frame by frame: where the tumour is at each stage of the collapse"),
+), collapsed=False)
 
 # ------------------------------------------------------------------ Collapse
 def GroupBox(name, title, layout):
@@ -313,7 +323,7 @@ results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
         W("QCheckBox", "showTumourCheckBox", text="Tumour", checked=True)), collapsed=False),
 ))
 
-root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, collapse, advanced, results, Spacer()))
+root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, tumour, collapse, advanced, results, Spacer()))
 
 CUSTOM = [("qMRMLWidget", "QWidget", "qMRMLWidget.h", 1), ("ctkCollapsibleButton", "QWidget", "ctkCollapsibleButton.h", 1),
           ("ctkCollapsibleGroupBox", "QGroupBox", "ctkCollapsibleGroupBox.h", 1),

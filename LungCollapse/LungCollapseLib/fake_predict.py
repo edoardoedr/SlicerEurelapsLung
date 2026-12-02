@@ -253,10 +253,12 @@ def main(argv=None):
             point_array(tp, "Displacement_mm", Tt - T0)
             write_lps(tp, os.path.join(seq_dir, "tumour_%03d.vtp" % i))
             c, c0 = Tt.mean(0), T0.mean(0)
+            travelled = (track[-1][16] + float(np.linalg.norm(c - path[-1]))) if path else 0.0
             path.append(c)
             d = float(distances(vtk_lung_distance(pd), c[None])[0])
+            v_t = volume(tp) / 1000
             track.append([i, 100 * lam, 100 * s ** 3, 100 * (1 - s ** 3), *c, *(c - c0),
-                          float(np.linalg.norm(c - c0)), d, d, *c])
+                          float(np.linalg.norm(c - c0)), d, d, *c, travelled, v_t, 100 * (s ** 3 - 1)])
             last_tumour = tp
         if i % 5 == 0 or i == frames:
             log.info("frame %3d/%d  load %5.1f%%  (%.0f s)", i, frames, 100 * lam, time.time() - t_start)
@@ -278,7 +280,7 @@ def main(argv=None):
         pl.SetLines(cells)
         write_lps(pl, os.path.join(seq_dir, "tumour_path.vtp"))
         cols = ("frame,load_percent,volume_percent,collapse_percent,centroid_L,centroid_P,centroid_S,disp_L,disp_P,"
-                "disp_S,disp_mm,depth_mm,edge_to_pleura_mm,pleura_L,pleura_P,pleura_S")
+                "disp_S,disp_mm,depth_mm,edge_to_pleura_mm,pleura_L,pleura_P,pleura_S,path_mm,volume_mL,volume_change_percent")
         with open(os.path.join(seq_dir, "tumour_track.csv"), "w") as f:
             f.write(cols + "\n")
             for r in track:
@@ -286,10 +288,12 @@ def main(argv=None):
         last_row = track[-1]
         tumour_summary = dict(points=int(len(T0)), volume_mL=volume(tumour) / 1000, centroid_mm=T0.mean(0).tolist(),
                               points_outside_lung=0, max_outside_mm=0.0, space="LPS",
+                              path_length_mm=last_row[16], frames=len(track),
                               collapsed=dict(centroid_mm=list(last_row[4:7]), displacement_mm=list(last_row[7:10]),
                                              displacement_norm_mm=last_row[10], depth_mm=last_row[11],
                                              closest_pleura_mm=list(last_row[13:16]), edge_to_pleura_mm=last_row[12],
-                                             volume_mL=volume(last_tumour) / 1000))
+                                             volume_mL=volume(last_tumour) / 1000,
+                                             volume_change_percent=last_row[18]))
     if collapsed is not None:
         write_lps(collapsed, os.path.join(seq_dir, "target.vtp"))
     if os.path.isfile(os.path.join(out, "hilum_anchor.mrk.json")):

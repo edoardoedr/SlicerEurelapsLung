@@ -290,6 +290,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.resultsTableView.setVisible(False)
         ui.progressBar.setVisible(False)
         ui.resultsTableView.setMRMLScene(slicer.mrmlScene)
+        for view in (ui.tumourTableView, ui.tumourTrackTableView):
+            view.setMRMLScene(slicer.mrmlScene)
+            view.setVisible(False)
 
         # connections
         self.addObserver(slicer.mrmlScene, slicer.mrmlScene.StartCloseEvent, self.onSceneStartClose)
@@ -358,6 +361,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         self._inflatedMl = None
         self.ui.sequenceWidget.setVisible(False)
         self.ui.resultsTableView.setVisible(False)
+        self.showTumourTables(None, None)
         self.ui.saveOutputsButton.enabled = False
         if self.parent.isEntered:
             self.initializeParameterNode()
@@ -873,8 +877,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                                         and self._results is not None and self._results.get("is_temp", False))
         ui.showConfigButton.enabled = self._lastConfig is not None and os.path.isfile(self._lastConfig)
         ui.removeResultsButton.enabled = not running and bool(lcoutputs.run_folders() or lcoutputs.output_nodes())
-        for w in (ui.inputsCollapsibleButton, ui.collapseCollapsibleButton, ui.advancedCollapsibleButton,
-                  ui.outputDirPathLineEdit):
+        for w in (ui.inputsCollapsibleButton, ui.tumourCollapsibleButton, ui.collapseCollapsibleButton,
+                  ui.advancedCollapsibleButton, ui.outputDirPathLineEdit):
             w.enabled = not running
 
     # ------------------------------------------------------------------ run
@@ -1007,6 +1011,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             ui.resultsTableView.resizeColumnsToContents()
             rows = table.GetNumberOfRows()
             ui.resultsTableView.setMinimumHeight(min(28 + 24 * rows, 420))
+        self.showTumourTables(r.get("tumour_table"), r.get("tumour_track_table"))
         browser = r.get("browser")
         self.playWidget.setMRMLSequenceBrowserNode(browser)
         self.seekWidget.setMRMLSequenceBrowserNode(browser)
@@ -1021,6 +1026,18 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         lm = slicer.app.layoutManager()
         if lm is not None and lm.threeDWidget(0) is not None:
             lm.threeDWidget(0).threeDView().resetFocalPoint()
+
+    def showTumourTables(self, summary, track):
+        """The Tumour section's tables (None = hidden)."""
+        ui = self.ui
+        for view, table, rowHeight in ((ui.tumourTableView, summary, 24), (ui.tumourTrackTableView, track, 22)):
+            view.setMRMLTableNode(table)
+            view.setVisible(table is not None)
+            if table is not None:
+                view.resizeColumnsToContents()
+                view.setMinimumHeight(min(28 + rowHeight * table.GetNumberOfRows(), 420))
+        ui.tumourResultsLabel.text = (_("Frame by frame (load 0 -> 100 %): where the tumour is at each stage of "
+                                        "the collapse.") if track is not None else "")
 
     def onColorBy(self, index):
         r = self._results
@@ -1056,6 +1073,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self.ui.sequenceWidget.setVisible(False)
             self.ui.resultsTableView.setMRMLTableNode(None)
             self.ui.resultsTableView.setVisible(False)
+            self.showTumourTables(None, None)
         self.updateGui()
 
     def onSaveOutputs(self):
@@ -1557,6 +1575,13 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             asked = "p0 given: %.0f Pa" % result["p0_given"]
         rows = lcoutputs.summary_rows(result.get("summary", {}), result.get("inflated_ml"), asked)
         nodes["table"] = lcoutputs.results_table(rows, prefix + "_results")
+        trows = lcoutputs.tumour_rows(result.get("summary", {}))
+        if trows:
+            nodes["tumour_table"] = lcoutputs.results_table(trows, prefix + "_tumour_results", role="tumour_table")
+        if nodes.get("tumour_track"):
+            headers, frames = lcoutputs.tumour_track_rows(nodes["tumour_track"])
+            nodes["tumour_track_table"] = lcoutputs.results_table(frames, prefix + "_tumour_frames", headers=headers,
+                                                                  role="tumour_table")
         nodes["name"] = "%s_%s" % (result.get("name"), result.get("side"))
         # the segmentation stays in 2D, the 3D view shows the results
         return nodes
@@ -1696,8 +1721,12 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         tnodes["browser"].SetSelectedItemNumber(0)
         T0 = vtk_to_numpy(tnodes["tumour_proxy"].GetPolyData().GetPoints().GetData())
         self.assertLess(np.abs(T0.mean(0) - np.array([-95.0, 0.0, -40.0])).max(), 1.0)   # frame 0: where it was, RAS
-        rows = [tnodes["table"].GetCellText(i, 0) for i in range(tnodes["table"].GetNumberOfRows())]
-        self.assertIn("Tumour displacement", rows)
+        rows = [tnodes["tumour_table"].GetCellText(i, 0) for i in range(tnodes["tumour_table"].GetNumberOfRows())]
+        self.assertIn("Distance travelled by the centroid", rows)
+        self.assertIn("Volume change", rows)
+        self.assertEqual(tnodes["tumour_track_table"].GetNumberOfRows(), 7)
+        main_rows = [tnodes["table"].GetCellText(i, 0) for i in range(tnodes["table"].GetNumberOfRows())]
+        self.assertFalse(any("umour" in r for r in main_rows))       # the tumour has its own section
         # one folder per run, replaced by the next run; a renamed folder is kept; removing a run leaves nothing
         sh = slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
         self.assertEqual(len(lcoutputs.run_folders()), 1)
@@ -1706,7 +1735,7 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         sh.GetItemChildren(folder, kids, True)
         inside = {sh.GetItemDataNode(kids.GetId(i)).GetID() for i in range(kids.GetNumberOfIds())
                   if sh.GetItemDataNode(kids.GetId(i)) is not None}
-        for key in ("proxy", "table", "inflated", "tumour_proxy", "predicted"):
+        for key in ("proxy", "table", "inflated", "tumour_proxy", "predicted", "tumour_table", "tumour_track_table"):
             self.assertIn(tnodes[key].GetID(), inside, key)
         again = logic.loadResults(rt)
         self.assertEqual(len(lcoutputs.run_folders()), 1)

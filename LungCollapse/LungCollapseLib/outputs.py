@@ -450,20 +450,6 @@ def summary_rows(summary, inflated_ml=None, asked=None):
     for label, key in errs:
         if summary.get(key) is not None:
             rows.append((label, "%.2f" % summary[key], "mm"))
-    tu = summary.get("tumour") or {}
-    if tu.get("collapsed"):
-        c, ras = tu["collapsed"], lambda v: (-v[0], -v[1], v[2])
-        rows.append(("Tumour volume (inflated)", "%.1f" % tu["volume_mL"], "mL"))
-        rows.append(("Tumour centroid, inflated (RAS)", "%.1f, %.1f, %.1f" % ras(tu["centroid_mm"]), "mm"))
-        rows.append(("Tumour centroid, collapsed (RAS)", "%.1f, %.1f, %.1f" % ras(c["centroid_mm"]), "mm"))
-        rows.append(("Tumour displacement", "%.1f" % c["displacement_norm_mm"], "mm"))
-        rows.append(("Tumour displacement (R, A, S)", "%.1f, %.1f, %.1f" % ras(c["displacement_mm"]), "mm"))
-        rows.append(("Tumour depth below the pleura (centroid)", "%.1f" % c["depth_mm"], "mm"))
-        rows.append(("Tumour edge to the pleura", "%.1f" % c["edge_to_pleura_mm"], "mm"))
-        rows.append(("Closest pleura point (RAS)", "%.1f, %.1f, %.1f" % ras(c["closest_pleura_mm"]), "mm"))
-        if tu.get("points_outside_lung"):
-            rows.append(("Tumour points outside the lung", "%d (up to %.1f mm)" % (tu["points_outside_lung"],
-                                                                                  tu.get("max_outside_mm", 0.0)), ""))
     if summary.get("target_volume_ratio") is not None:
         rows.append(("Collapse of the real collapsed lung", "%.1f" % (100 * (1 - summary["target_volume_ratio"])), "%"))
     if summary.get("fake"):
@@ -471,16 +457,59 @@ def summary_rows(summary, inflated_ml=None, asked=None):
     return rows
 
 
-def results_table(rows, name="LungCollapse_results"):
+def tumour_rows(summary):
+    """[(quantity, value, unit)] of the tumour (Tumour section), [] without one. Coordinates in RAS."""
+    tu = summary.get("tumour") or {}
+    c = tu.get("collapsed")
+    if not c:
+        return []
+    ras = lambda v: (-v[0], -v[1], v[2])
+    rows = [("Displacement of the centroid (start -> end)", "%.1f" % c["displacement_norm_mm"], "mm")]
+    if tu.get("path_length_mm") is not None:
+        rows.append(("Distance travelled by the centroid", "%.1f" % tu["path_length_mm"], "mm"))
+    rows += [("Displacement (R, A, S)", "%.1f, %.1f, %.1f" % ras(c["displacement_mm"]), "mm"),
+             ("Volume, inflated", "%.2f" % tu["volume_mL"], "mL"),
+             ("Volume, collapsed", "%.2f" % c["volume_mL"], "mL")]
+    change = c.get("volume_change_percent")
+    if change is None and tu.get("volume_mL"):
+        change = 100.0 * (c["volume_mL"] / tu["volume_mL"] - 1.0)
+    if change is not None:
+        rows.append(("Volume change", "%+.1f" % change, "%"))
+    rows += [("Centroid, inflated (RAS)", "%.1f, %.1f, %.1f" % ras(tu["centroid_mm"]), "mm"),
+             ("Centroid, collapsed (RAS)", "%.1f, %.1f, %.1f" % ras(c["centroid_mm"]), "mm"),
+             ("Depth of the centroid below the pleura", "%.1f" % c["depth_mm"], "mm"),
+             ("Edge of the tumour to the pleura", "%.1f" % c["edge_to_pleura_mm"], "mm"),
+             ("Closest pleura point (RAS)", "%.1f, %.1f, %.1f" % ras(c["closest_pleura_mm"]), "mm")]
+    if tu.get("points_outside_lung"):
+        rows.append(("Points outside the lung", "%d (up to %.1f mm)" % (tu["points_outside_lung"],
+                                                                     tu.get("max_outside_mm", 0.0)), ""))
+    return rows
+
+
+TRACK_TABLE = (("Load", "load_percent", "%.0f", "%"), ("Collapse", "collapse_percent", "%.1f", "%"),
+               ("Displacement", "disp_mm", "%.1f", "mm"), ("Distance travelled", "path_mm", "%.1f", "mm"),
+               ("Depth", "depth_mm", "%.1f", "mm"), ("Edge to pleura", "edge_to_pleura_mm", "%.1f", "mm"),
+               ("Volume change", "volume_change_percent", "%+.1f", "%"))
+
+
+def tumour_track_rows(track):
+    """(headers, rows) of the frame-by-frame tumour table from tumour_track.csv (missing columns skipped)."""
+    cols = [c for c in TRACK_TABLE if track and c[1] in track[0]]
+    headers = ["%s [%s]" % (title, unit) for title, _key, _fmt, unit in cols]
+    rows = [[fmt % r[key] for _title, key, fmt, _unit in cols] for r in track]
+    return headers, rows
+
+
+def results_table(rows, name="LungCollapse_results", headers=("Quantity", "Value", "Unit"), role="table"):
     table = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLTableNode", name)
-    _tag(table, "table")
+    _tag(table, role)
     cols = []
-    for title in ("Quantity", "Value", "Unit"):
+    for title in headers:
         c = vtk.vtkStringArray()
         c.SetName(title)
         cols.append(c)
     for row in rows:
-        for c, v in zip(cols, tuple(row) + ("",) * (3 - len(row))):
+        for c, v in zip(cols, tuple(row) + ("",) * (len(headers) - len(row))):
             c.InsertNextValue(v)
     for c in cols:
         table.AddColumn(c)

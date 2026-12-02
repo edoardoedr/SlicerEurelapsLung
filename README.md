@@ -12,7 +12,9 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    - the pulmonary arteries;
    - the pulmonary veins.
 
-   The side, the lung segments (lobes are merged) and the three trees are pre-selected from the segment names. Optionally, add the real collapsed lung, in the same coordinates, to measure the error, and a **tumour** (row *Tumour*, pre-selected from names such as tumour, tumor, tumore, nodule, lesion): a closed segment inside the lung to collapse, followed through the collapse. It moves with the lung tissue (same stiffness: it does not change the collapse) and it is not a model input, so adding or changing it reuses the geometry.
+   The side, the lung segments (lobes are merged) and the three trees are pre-selected from the segment names. Optionally, add the real collapsed lung, in the same coordinates, to measure the error.
+
+   **Tumour** (its own section, optional): a closed segment inside the lung to collapse, pre-selected from names such as tumour, tumor, tumore, nodule, lesion, followed through the collapse. It moves with the lung tissue (same stiffness: it does not change the collapse, and it is compressed like the tissue around it) and it is not a model input, so adding or changing it reuses the geometry.
 2. **Collapse.** Drive the collapse by one of two quantities; the other one is then a result.
    - **Collapse %:** set it, or take it from the collapsed lung (the default when one is given). E follows it through the calibrated rule, unless unlinked. p0 is shown as the rules' estimate, and the run finds the exact value.
    - **Pressure p0:** set p0 and E. The collapse % is shown as the rules' estimate, and the run gives the real one.
@@ -27,7 +29,8 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    - The sequence, coloured by displacement or by the error against the collapsed lung, with play and seek.
    - The inflated lung, the real collapsed lung (wireframe), the hilum and its rings.
    - With a tumour: the tumour (green) and its centroid (yellow point) played with the lung, its path (green line) and where it was in the inflated lung (faint green). The lung is then shown half transparent. *Show → Tumour* hides them.
-   - A results table: volumes, collapse % reached, E, p0, emphysema (your answer), lung density and emphysema volume from the CT, the smallest volume allowed and how much of the lung reached it, solves, time, wall penetration, the errors (ASSD, mean, median, 95th percentile, max) and, with a tumour, its volume, its centroid inflated and collapsed (RAS), its displacement, the depth of its centroid below the pleura, the distance of its edge to the pleura and the closest pleura point (RAS). Per frame: `out/runs/<run>/sequence/tumour_track.csv` (LPS).
+   - A results table: volumes, collapse % reached, E, p0, emphysema (your answer), lung density and emphysema volume from the CT, the smallest volume allowed and how much of the lung reached it, solves, time, wall penetration, the errors (ASSD, mean, median, 95th percentile, max).
+   - In the **Tumour** section, two tables: the summary (displacement of the centroid from start to end, **distance travelled** along its path through the frames, volume inflated and collapsed and its **change %**, centroid inflated and collapsed in RAS, depth below the pleura, edge to the pleura, closest pleura point) and the frames (load, collapse %, displacement, distance travelled, depth, edge to pleura, volume change), to see where the tumour is early in the collapse. The same per frame in `out/runs/<run>/sequence/tumour_track.csv` (LPS).
 
    All the results of a run are in **one folder** of the Data module (e.g. `Lung Collapse · karl08 left · lateral · 50 % · 16:31`). The next *Apply* replaces it; *Remove results* removes it. To **keep a run**, rename its folder: a renamed folder is never replaced or removed by the module (delete it yourself when done). Deleting a run's folder (or its sequence browser) in the Data module removes the whole run, nothing is left or re-created.
 
