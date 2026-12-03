@@ -31,6 +31,9 @@ from LungCollapseLib import workfolder as lcwork
 
 PACKAGE = "eurelaps_lung"
 PACKAGE_VERSION = lcdeps.PACKAGE_VERSION        # the eurelaps_lung version the extension pins
+# E [Pa] when the collapse is driven by the pressure (= eurelaps_lung.predict.PRESSURE_E_PA): at 12 mmHg the
+# limit of compression sets the volume, E moves the shape by a few mm (lung_collapse analysis/results.md 7i)
+PRESSURE_E_PA = 1200.0
 STRUCTURES = lcinputs.STRUCTURES
 LUNGS = ("lungLeft", "lungRight")
 SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed",)       # segmentation inputs (scene: segments; file: files)
@@ -615,7 +618,13 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
     def onDriveChanged(self, pressure):
         if self._updating or self._parameterNode is None:
             return
-        self._parameterNode.driveBy = "pressure" if pressure else "percent"
+        p = self._parameterNode
+        p.driveBy = "pressure" if pressure else "percent"
+        if pressure:
+            p.eValue = PRESSURE_E_PA                      # E fixed in this mode (editable)
+        else:
+            self._lastE = None                            # back to the collapse %: E from the rule again
+            self.syncCollapseAndE()
 
     def onEmphysemaChanged(self, value, on):
         if self._updating or self._parameterNode is None or not on:
@@ -761,7 +770,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.p0CmLabel.text = "= %.2f cmH₂O" % (p.p0Value / 98.0665)
         last = (self._results or {}).get("p0_Pa")
         if pressure:
-            ui.estimateLabel.text = _("Both given. E cannot come from the rule here: the rule needs the collapse %.")
+            ui.estimateLabel.text = _("E fixed at {E:.0f} Pa in this mode (the rule needs the collapse %): at a "
+                                      "surgical pressure the limit of compression sets the volume, E moves the shape "
+                                      "by a few mm. The collapse % shown is a rough estimate.").format(E=PRESSURE_E_PA)
         else:
             ui.estimateLabel.text = (
                 (_("E follows the collapse % through the rule.") if p.linkE else _("E given (not from the rule)."))
@@ -1691,6 +1702,7 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertAlmostEqual(p.p0Value, round(q0_from_collapse(p.collapsePercent) * p.eValue), delta=0.6)
         # driven by p0: the collapse % is the estimate from q0 = p0 / E
         ui.drivePressureRadio.checked = True
+        self.assertEqual(p.eValue, PRESSURE_E_PA)                 # E fixed when driven by the pressure
         p.p0Value = 400.0
         p.eValue = 900.0
         self.assertAlmostEqual(p.collapsePercent, round(collapse_from_q0(400.0 / 900.0), 1), delta=0.06)
@@ -1698,6 +1710,7 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertFalse(ui.p0SpinBox.readOnly)
         self.assertEqual(w.missingInputs(), self.ctMissing(w))   # the limit of compression: always the CT
         ui.drivePercentRadio.checked = True
+        self.assertAlmostEqual(p.eValue, round(E_from_collapse(p.collapsePercent)), delta=0.6)   # the rule again
         self.assertEqual(w.missingInputs(), self.ctMissing(w))
         merged = lcinputs.merged_surface(node, ids, LUNG_CLOSING_MM)
         self.assertEqual(lcinputs.n_components(merged), 1)

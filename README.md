@@ -17,7 +17,7 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    The side, the lung segments (lobes are merged) and the three trees are pre-selected from the segment names. Optionally, add the real collapsed lung, in the same coordinates, to measure the error.
 2. **Collapse.** Drive the collapse by one of two quantities; the other one is then a result.
    - **Collapse %:** set it, or take it from the collapsed lung (the default when one is given). E follows it through the calibrated rule, unless unlinked. p0 is shown as the rules' estimate, and the run finds the exact value.
-   - **Pressure p0:** set p0 and E. The collapse % is shown as the rules' estimate, and the run gives the real one.
+   - **Pressure p0** (e.g. 1600 Pa = 12 mmHg): set p0; E starts at 1200 Pa (fixed in this mode, editable: at a surgical pressure the limit of compression sets the volume, E moves the shape by a few mm). The collapse % is shown as a rough estimate, and the run gives the real one.
 
    **Lung tissue.** Answer **Emphysema: Yes / No**: your reading of the CT, required before *Apply*. The **limit of compression** is always on (part of the calibrated model since eurelaps_lung 0.3.0: the rules were fitted with it): the lung cannot lose more volume than the air that can leave. The run measures the lung density and the emphysema volume (LAA%−950) on the CT and stops the lung above φ = density / 1050 (+ 0.54 × emphysema volume when *Yes*; with *No* the emphysema volume is not used). It also gives a surgical pressure (12 mmHg = 1600 Pa) a physical equilibrium.
 
@@ -84,10 +84,14 @@ After new fits, `main_calibrate.py --make-default` rewrites the file, and the pa
 |---|---|---|
 | numpy, scipy, VTK | BSD | Slicer |
 | torch (CPU) | BSD | PyTorch extension |
-| eurelaps-lung | to be chosen | pip, pinned tag |
+| eurelaps-lung | Apache-2.0 | pip, pinned tag |
 | netgen-mesher (+ netgen-occt) | LGPL-2.1 | pip |
 | pyacvd | MIT | pip |
 | pykdtree | LGPL-3.0+ | pip |
 | pyvista | MIT | pip (through pyacvd) |
 
 There is no GPL code on the prediction path. The LGPL packages are installed separately with pip; they are neither bundled nor modified.
+
+## License
+
+Apache License 2.0 ([LICENSE](LICENSE)), as the package `eurelaps-lung`.
