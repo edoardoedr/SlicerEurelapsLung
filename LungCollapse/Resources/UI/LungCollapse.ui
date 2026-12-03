@@ -780,6 +780,9 @@
           <property name="text">
            <string>Compare with a collapsed lung (validation)</string>
           </property>
+          <property name="toolTip">
+           <string>Give the collapsed lung when the CT is a pneumothorax CT: the lung density is then measured on it (and the emphysema on the other lung). Without it the CT is read as the CT of the inflated lung.</string>
+          </property>
           <property name="SlicerParameterName" stdset="0">
            <string>compareCollapsed</string>
           </property>

@@ -178,7 +178,10 @@ rows = [
         margins=0))),
     ("Inflated volume:", Label("inflatedVolumeLabel", "-")),
     (None, W("QCheckBox", "compareCheckBox", text="Compare with a collapsed lung (validation)",
-             param="compareCollapsed")),
+             param="compareCollapsed",
+             toolTip="Give the collapsed lung when the CT is a pneumothorax CT: the lung density is then "
+                     "measured on it (and the emphysema on the other lung). Without it the CT is read as the "
+                     "CT of the inflated lung.")),
     (("Collapsed lung:", "collapsedLabel"),
      SourceRow("collapsed", SegScene("collapsed", True, "The collapsed lung (several segments are merged)"),
                MultiFiles("collapsed", "The collapsed lung (several files are merged)"))),
