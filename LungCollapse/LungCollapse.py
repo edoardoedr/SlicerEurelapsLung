@@ -30,7 +30,7 @@ from LungCollapseLib import process as lcprocess
 from LungCollapseLib import workfolder as lcwork
 
 PACKAGE = "eurelaps_lung"
-PACKAGE_VERSION = "0.1.1"
+PACKAGE_VERSION = lcdeps.PACKAGE_VERSION        # the eurelaps_lung version the extension pins
 STRUCTURES = lcinputs.STRUCTURES
 LUNGS = ("lungLeft", "lungRight")
 SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed",)       # segmentation inputs (scene: segments; file: files)
@@ -46,9 +46,9 @@ GEOMETRY_STEPS = ("geometry", "hilum", "fem_setup")
 # The rules (E from the collapse %, q0 = p0 / E from the collapse %) come from the package: predict.rules(), the
 # file eurelaps_lung/data/rules.json (or $EURELAPS_RULES), rewritten by main_calibrate.py --make-default after new
 # fits. The values below are only the fallback without the package (the fake backend of the tests).
-FALLBACK_RULES = {"rule": "E", "a": 3.5380, "b": -0.012883, "n": 13, "residual_sd": 0.158,
+FALLBACK_RULES = {"rule": "E", "a": 3.5183, "b": -0.013229, "n": 13, "residual_sd": 0.180,
                   "collapse_range": [23.1, 86.3], "positions": ["supine", "supine"], "source": "built-in fallback",
-                  "q0": {"a": -0.9351, "b": 0.010662, "residual_sd": 0.053, "r": 0.964, "n": 13}}
+                  "q0": {"a": -0.9676, "b": 0.011076, "residual_sd": 0.077, "r": 0.947, "n": 13}}   # eurelaps_lung 0.3.0
 _RULES_CACHE = {}
 
 
@@ -200,9 +200,9 @@ class LungCollapseParameterNode:
     eValue: Annotated[float, WithinRange(10.0, 100000.0)] = 1004.0
     position: Position = Position.SUPINE
     # lung tissue: emphysema yes / no is the user's reading of the CT ("" = not answered yet); the limit of
-    # compression (barrier) uses the CT's density and emphysema volume, measured in the run
+    # compression (part of the calibrated model since eurelaps_lung 0.3.0, always on) uses the CT's density
+    # and emphysema volume, measured in the run
     emphysema: str = ""
-    barrier: bool = False
     frames: Annotated[int, WithinRange(0, 60)] = 30
     # advanced
     nu: Annotated[float, WithinRange(0.0, 0.49)] = 0.30
@@ -616,8 +616,6 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         if self._updating or self._parameterNode is None:
             return
         self._parameterNode.driveBy = "pressure" if pressure else "percent"
-        if pressure and not self._parameterNode.barrier:
-            self._parameterNode.barrier = True               # a surgical pressure needs the limit of compression
 
     def onEmphysemaChanged(self, value, on):
         if self._updating or self._parameterNode is None or not on:
@@ -771,18 +769,12 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                     last=_(" (last run: {v:.0f} Pa)").format(v=last) if last else ""))
         ui.estimateLabel.styleSheet = "color: gray"
 
-        # lung tissue
-        if p.barrier:
-            note = (_("The CT gives the lung density and the emphysema volume (measured in the run, once per CT)")
-                    + (_("; emphysema 'No': its volume is not used.") if p.emphysema == "no" else "."))
-            style = "color: gray"
-        elif pressure:
-            note = _("A surgical pressure (e.g. 12 mmHg = 1600 Pa) needs the limit of compression: without it the "
-                     "lung can shrink below its own tissue volume.")
-            style = "color: #d07000"
-        else:
-            note = _("Off: the collapse % sets the volume. Emphysema yes / no is recorded in the results.")
-            style = "color: gray"
+        # lung tissue: the limit of compression is part of the calibrated model (always on)
+        note = (_("Limit of compression: the lung cannot lose more volume than the air that can leave (tissue + "
+                  "air trapped by emphysema). The CT gives the lung density and the emphysema volume (measured in "
+                  "the run, once per CT)")
+                + (_("; emphysema 'No': its volume is not used.") if p.emphysema == "no" else "."))
+        style = "color: gray"
         last = (self._results or {}).get("compression")
         if last and last.get("phi") is not None:
             note += "<br>" + _("Last run: smallest volume {phi:.0f} % of the inflated lung (collapse at most "
@@ -820,7 +812,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             missing.append(_("collapsed lung"))
         if p.emphysema not in ("yes", "no"):
             missing.append(_("emphysema yes / no (Collapse section)"))
-        if p.barrier and not self.logic.inputAvailable(p, "ct"):
+        if self.logic.use_package() and not self.logic.inputAvailable(p, "ct"):
             missing.append(_("the CT (for the limit of compression)"))
         return missing
 
@@ -885,7 +877,6 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             "solver.device": p.device.value,
             "rebuild_geometry": bool(p.rebuildGeometry),
             "physics.emphysema": p.emphysema == "yes",
-            "physics.barrier": bool(p.barrier),
             "output_dir": p.outputDir or None,
         }
         roles = {"inflated": "lung" + p.side.capitalize(), "airways": "airways", "arteries": "arteries",
@@ -1279,8 +1270,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         ph["E_Pa"] = params["physics.E_Pa"]
         ph.setdefault("material", {})["nu"] = params["physics.material.nu"]
         ph["emphysema"] = bool(params.get("physics.emphysema", False))
-        if params.get("physics.barrier"):
-            ph["barrier"] = {"phi": "ct"}
+        # physics.barrier: the package default (the calibrated model, eurelaps_lung >= 0.3.0), not changed here
         cfg.setdefault("fem_setup", {}).setdefault("wall", {})["tol_mm"] = params["fem_setup.wall.tol_mm"]
         solver = cfg.setdefault("solver", {})
         solver["device"] = params["solver.device"]
@@ -1366,8 +1356,11 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         for k, n in names.items():
             lcinputs.write_vtk_ras(surfaces[k], str(Path(work) / "inputs" / n))
         warnings = lcinputs.check_surfaces({k: surfaces.get(k) for k in names if k != "contralateral"})
-        if params.get("physics.barrier"):
-            names["ct"] = self.exportCT(work, params, progress_callback)
+        if params.get("reference_volume") is not None:
+            names["ct"] = self.exportCT(work, params, progress_callback)     # density and emphysema volume
+        elif self.use_package():
+            raise ValueError(_("The prediction needs the CT (Inputs): the limit of compression, part of the "
+                               "calibrated model, uses its density and emphysema volume."))
         for w in warnings:
             progress_callback({"line": "WARNING input check: " + w, "warning": w})
 
@@ -1627,6 +1620,14 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertFalse(work.exists())
         self.delayDisplay("fake run: ok")
 
+    @staticmethod
+    def ctMissing(w):
+        """The CT is missing (it is required with the package: the limit of compression)."""
+        p = w._parameterNode
+        if w.logic.use_package() and not w.logic.inputAvailable(p, "ct"):
+            return [_("the CT (for the limit of compression)")]
+        return []
+
     def test_widget_inputs(self):
         """The Inputs rows: scene pre-selection, a lung from several files (merged), the checks before Apply."""
         import tempfile
@@ -1649,11 +1650,11 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertEqual(name("collapsed"), ["lung_left_collapsed"])
         self.assertTrue(p.compareCollapsed)
         self.assertEqual(p.side, "left")
-        p.emphysema, p.barrier = "", False
+        p.emphysema = ""
         self.assertIn(_("emphysema yes / no (Collapse section)"), w.missingInputs())
         ui.emphysemaNoRadio.checked = True                   # the user's answer
         self.assertEqual(p.emphysema, "no")
-        self.assertEqual(w.missingInputs(), [])
+        self.assertEqual(w.missingInputs(), self.ctMissing(w))
         # right lung from two files (its lobes): merged into one segmentation, all segments used
         tmp = tempfile.mkdtemp(prefix="LungCollapseTest_", dir=slicer.app.temporaryPath)
         paths = []
@@ -1695,17 +1696,14 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertAlmostEqual(p.collapsePercent, round(collapse_from_q0(400.0 / 900.0), 1), delta=0.06)
         self.assertTrue(ui.percentRowsWidget.isHidden())
         self.assertFalse(ui.p0SpinBox.readOnly)
-        self.assertTrue(p.barrier)                           # a pressure switches the limit of compression on
-        if p.ctVolume is None:
-            self.assertIn(_("the CT (for the limit of compression)"), w.missingInputs())
+        self.assertEqual(w.missingInputs(), self.ctMissing(w))   # the limit of compression: always the CT
         ui.drivePercentRadio.checked = True
-        p.barrier = False
-        self.assertEqual(w.missingInputs(), [])
+        self.assertEqual(w.missingInputs(), self.ctMissing(w))
         merged = lcinputs.merged_surface(node, ids, LUNG_CLOSING_MM)
         self.assertEqual(lcinputs.n_components(merged), 1)
         # no left lung: the right one is enough; no lung at all: missing
         ui.lungLeftSegmentSelector.setCurrentNode(None)
-        self.assertEqual(w.missingInputs(), [])
+        self.assertEqual(w.missingInputs(), self.ctMissing(w))
         ui.lungRightPathsEdit.text = ""
         w.onPathsEdited("lungRight")
         self.assertIn(_("a lung (left or right)"), w.missingInputs())

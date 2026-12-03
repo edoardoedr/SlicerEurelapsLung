@@ -94,10 +94,10 @@ import slicer
 import PyTorchUtils
 torch = PyTorchUtils.PyTorchUtilsLogic().installTorch(askConfirmation=True)        # CPU wheel on the Mac
 # the package and its prediction dependencies (numpy, scipy: already in Slicer; pyacvd, netgen-mesher)
-slicer.util.pip_install("eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.1.0")
+slicer.util.pip_install("eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.3.0")
 ```
 
-- **Pin the tag** (`@v0.1.0`): the extension and the package versions go together. The extension checks `eurelaps_lung.__version__`.
+- **Pin the tag** (`@v0.3.0`): the extension and the package versions go together. The extension checks `eurelaps_lung.__version__`.
 - **Private repository:** pip needs credentials (a token in the URL, or SSH). A public repository, or a wheel attached to a GitHub release, avoids this.
 - **Never pip-install `vtk` into Slicer.** The package does not require it, but pyacvd → pyvista declares it. If `pip_install` pulls a second VTK: install with `--no-deps`, then pyacvd, pyvista, pykdtree, netgen-mesher (and pyvista's pure-Python requirements) with `--no-deps` too. Check this first.
 - Not installed in Slicer: the extras `fit` (scikit-learn, itk), `gpu`, `warp`. They are for the server (`pip install -e ".[server]"`).
@@ -114,7 +114,8 @@ slicer.util.pip_install("eurelaps-lung @ git+https://github.com/edoardoedr/lung_
 | Volume mesh | Netgen, maxh 10 mm, 10 optimisation steps | the calibration meshes (2026-11-18) |
 | Wall | the inflated surface + 5 mm, smooth field (grid 1.5 mm, σ 3 mm) | the lung cannot leave the chest cavity |
 | Material | Neo-Hookean, ν 0.30 | |
-| Stiffness | `E_Pa {"rule": "collapse"}`: log₁₀ E = 3.5380 − 0.012883 × collapse % | the prediction rule of the cohort (leave-one-out: +0.09 mm median ASSD against the patient's own fit) |
+| Stiffness | `E_Pa {"rule": "collapse"}`: log₁₀ E = 3.5183 − 0.013229 × collapse % (eurelaps_lung 0.3.0) | the prediction rule of the cohort (leave-one-out: +0.12 mm median ASSD against the patient's own fit; lung_collapse `analysis/results.md` 7g) |
+| Limit of compression | `barrier {"phi": "ct", "onset": 0.03}` (0.3.0) | part of the calibrated model: always on, needs the CT and emphysema yes / no (section 11) |
 | Density | 200 kg/m³ | the measured pleural gradient |
 | Gravity | supine → supine | the calibration |
 | Collapse | `volume_ratio` = 1 − collapse % / 100 | q0 searched |
@@ -366,6 +367,10 @@ Not installed in Slicer: `itk` (check_inputs, images), `scikit-learn` (Ward regi
 ## 11. Lung tissue: emphysema and the limit of compression (eurelaps_lung 0.2.0, 2026-11-19)
 
 - **Emphysema yes / no is asked** (Collapse → Lung tissue; parameter `emphysema`, "" until answered: *Apply* waits for it). It is the user's reading of the CT: the CT index cannot separate emphysema from none below ~5 % (bullae are evident to the eye but 1–3 % of the volume; lung_collapse `analysis/emphysema_review.md`). Written to the config as `physics.emphysema`.
-- **Limit of compression** (`barrier`, off by default, switched on with the pressure drive): `physics.barrier {"phi": "ct"}`. The CT is exported once to `inputs/ct.nrrd` (`Logic.exportCT`; a new CT drops `out/ct/ct_values.json`), the config gets `inputs.ct` (and, with a collapsed lung, `inputs.contralateral` = the other lung when given), and `run_predict.py` runs the package's `ct` step in the geometry child process (SimpleITK and VTK are Slicer's; no torch there). φ = density / 1050 + 0.54 × LAA%−950 / 100 when emphysema is *Yes*, density / 1050 when *No*.
+- **Limit of compression** (until 0.2.0 `barrier`, off by default and switched on with the pressure drive; always on since 0.3.0, section 11.1): `physics.barrier {"phi": "ct"}`. The CT is exported once to `inputs/ct.nrrd` (`Logic.exportCT`; a new CT drops `out/ct/ct_values.json`), the config gets `inputs.ct` (and, with a collapsed lung, `inputs.contralateral` = the other lung when given), and `run_predict.py` runs the package's `ct` step in the geometry child process (SimpleITK and VTK are Slicer's; no torch there). φ = density / 1050 + 0.54 × LAA%−950 / 100 when emphysema is *Yes*, density / 1050 when *No*.
 - Results table: emphysema answer, CT density and emphysema volume, φ and the share of the lung at the limit (summary `compression`).
 - Not changed: the geometry hash ignores `inputs.ct` / `contralateral` (switching the limit on does not rebuild the mesh).
+
+### 11.1 Always on (eurelaps_lung 0.3.0, 2026-12-03)
+
+The cohort was recalibrated with the limit of compression (onset 0.03) and the hilum on the inflated lung (lung_collapse `analysis/results.md` 7g), so the limit is part of the model and the package refuses a prediction without it. In the extension: no checkbox and no `barrier` parameter any more; the CT is a required input with the package (`missingInputs`, and `Logic.run` refuses without it; the fake backend of the self-test still runs without a CT); the config keeps the package default `physics.barrier` (the extension no longer writes it); `PACKAGE_VERSION` 0.3.0 (`dependencies.py`, also read by `LungCollapse.py`); the fallback rules and the fake backend use the 0.3.0 coefficients.

@@ -242,10 +242,6 @@ collapse = Collapsible("collapseCollapsibleButton", "Collapse", VBox(
             W("QRadioButton", "emphysemaNoRadio", text="No",
               toolTip="No emphysema to consider: only the tissue limits the collapse"),
             HSpacer(), margins=0))),
-        (None, W("QCheckBox", "barrierCheckBox", param="barrier",
-                 text="Limit of compression (tissue + air trapped by emphysema, from the CT)",
-                 toolTip="The lung cannot lose more volume than the air that can leave. Needed for a surgical "
-                         "pressure (12 mmHg = 1600 Pa); without it the cohort-like collapses are unchanged")),
         (None, Label("tissueNoteLabel", "")),
     )),
     GroupBox("sequenceGroupBox", "Position and sequence", Form(

@@ -14,7 +14,7 @@ import qt
 import slicer
 
 PACKAGE = "eurelaps_lung"
-PACKAGE_VERSION = "0.2.0"
+PACKAGE_VERSION = "0.3.0"
 DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v%s" % PACKAGE_VERSION
 SETTING_SPEC = "LungCollapse/PackageSpec"
 

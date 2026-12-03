@@ -12,12 +12,14 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    - the pulmonary arteries;
    - the pulmonary veins.
 
+   And the **CT** of the inflated lung: required, the run measures the lung density and the emphysema volume on it (limit of compression).
+
    The side, the lung segments (lobes are merged) and the three trees are pre-selected from the segment names. Optionally, add the real collapsed lung, in the same coordinates, to measure the error.
 2. **Collapse.** Drive the collapse by one of two quantities; the other one is then a result.
    - **Collapse %:** set it, or take it from the collapsed lung (the default when one is given). E follows it through the calibrated rule, unless unlinked. p0 is shown as the rules' estimate, and the run finds the exact value.
    - **Pressure p0:** set p0 and E. The collapse % is shown as the rules' estimate, and the run gives the real one.
 
-   **Lung tissue.** Answer **Emphysema: Yes / No**: your reading of the CT, required before *Apply*. With **Limit of compression** on, the lung cannot lose more volume than the air that can leave: the run measures the lung density and the emphysema volume (LAA%−950) on the CT and stops the lung above φ = density / 1050 (+ 0.54 × emphysema volume when *Yes*; with *No* the emphysema volume is not used). It needs the CT, and it is switched on by itself when the collapse is driven by a pressure: a surgical pressure (12 mmHg = 1600 Pa) has no physical equilibrium without it. With it off, the collapses driven by the collapse % are unchanged.
+   **Lung tissue.** Answer **Emphysema: Yes / No**: your reading of the CT, required before *Apply*. The **limit of compression** is always on (part of the calibrated model since eurelaps_lung 0.3.0: the rules were fitted with it): the lung cannot lose more volume than the air that can leave. The run measures the lung density and the emphysema volume (LAA%−950) on the CT and stops the lung above φ = density / 1050 (+ 0.54 × emphysema volume when *Yes*; with *No* the emphysema volume is not used). It also gives a surgical pressure (12 mmHg = 1600 Pa) a physical equilibrium.
 
    Also set the position during the collapse and the number of frames.
 3. **Apply.**
@@ -37,7 +39,7 @@ On karl01 (Apple M2, Slicer 5.13 arm64), a whole run with the geometry, 40 % col
 Add the `LungCollapse` folder to *Edit → Application settings → Modules → Additional module paths*, or build the extension. The first *Apply* offers to install:
 
 - **torch**, from the *PyTorch* extension (Extensions Manager). On a Mac, use the **Apple Silicon** build of Slicer. The Intel build gets only torch 2.2.2, and the PyTorch extension then downgrades Slicer's numpy to 1.x.
-- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.2.0`. Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
+- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.3.0`. Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
 
 Slicer's VTK is used; no second VTK is installed. The extension checks this.
 
@@ -63,7 +65,7 @@ Self-test: *Developer mode → Reload and Test*, or `LungCollapseTest().runTest(
 
 The calibrated rules come from the package (`eurelaps_lung.predict.rules()`, the file `eurelaps_lung/data/rules.json`):
 
-- **E rule:** log₁₀ E = a + b × collapse %.
+- **E rule:** log₁₀ E = a + b × collapse % (0.3.0: a 3.5183, b −0.013229; 13 patients, collapse 23–86 %, fitted with the hilum on the inflated lung and the limit of compression).
 - **q0 rule, for the estimates:** log₁₀ q0 = a + b × collapse %, with q0 = p0 / E.
 
 After new fits, `main_calibrate.py --make-default` rewrites the file, and the package gets a new version that this extension pins (`PACKAGE_VERSION`). To try another rule file without a new version, set `EURELAPS_RULES=FILE` in Slicer's environment.
