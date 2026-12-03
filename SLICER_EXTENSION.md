@@ -94,10 +94,10 @@ import slicer
 import PyTorchUtils
 torch = PyTorchUtils.PyTorchUtilsLogic().installTorch(askConfirmation=True)        # CPU wheel on the Mac
 # the package and its prediction dependencies (numpy, scipy: already in Slicer; pyacvd, netgen-mesher)
-slicer.util.pip_install("eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.3.0")
+slicer.util.pip_install("eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.3.1")
 ```
 
-- **Pin the tag** (`@v0.3.0`): the extension and the package versions go together. The extension checks `eurelaps_lung.__version__`.
+- **Pin the tag** (`@v0.3.1`): the extension and the package versions go together. The extension checks `eurelaps_lung.__version__`.
 - **Private repository:** pip needs credentials (a token in the URL, or SSH). A public repository, or a wheel attached to a GitHub release, avoids this.
 - **Never pip-install `vtk` into Slicer.** The package does not require it, but pyacvd → pyvista declares it. If `pip_install` pulls a second VTK: install with `--no-deps`, then pyacvd, pyvista, pykdtree, netgen-mesher (and pyvista's pure-Python requirements) with `--no-deps` too. Check this first.
 - Not installed in Slicer: the extras `fit` (scikit-learn, itk), `gpu`, `warp`. They are for the server (`pip install -e ".[server]"`).
@@ -256,8 +256,8 @@ Not exposed: the other keys of the config (surface remesh, mesh size, clamp, sol
    - On the 16 local patients (2026-11-18, analysis/results.md 7e) the hilum moves by 0–3.6 mm on 14.
    - On karl17 (39 mm: an airways ring found 116 mm away) and karl20 (12 mm: the veins ring 42 mm away) it moves a lot. karl17 triggers the warning "a ring centre is > 50 mm from the hilum".
    - To do on the server: the cohort fits and leave-one-out with `hilum.lung: "inflated"` (NEXT.md). The extension shows the rings and the warning so that the user can check them.
-2. **The CT is supine, VATS is lateral.** The lateral position enters as a body force (`gravity.reference` ≠ `gravity.collapse`).
-   - It was validated on the Mac numpy core and run on the server once (results 5c).
+2. **The CT is supine, VATS is lateral.** Since eurelaps_lung 0.3.1 (Domenico Riggio, 2026-12-02; lung_collapse METHODOLOGY.md 3.3, `analysis/results.md` 5l) the patient is turned with the lung inflated, then the lung collapses (`physics.gravity.turn: "inflated"`, the package default; the extension writes only `reference` and `collapse`): the pleural gradient of the collapse position is released, no body force. Until 0.3.0 the lung was turned while collapsing (body force γ(e_B − e_A)), which moved a lateral collapse anteriorly as well. Supine is unchanged.
+   - The inflated shape is the supine CT's: the shift of the mediastinum with the position is not modelled.
    - The rule was calibrated on supine → supine: whether the same E holds in the lateral position is not tested (the real collapsed CTs are supine).
 3. **Airways only, without vessels.** With airways only the hilum moves towards the main bronchus and the clamp shrinks: a different model. Either the vessels are required (automatic segmentation, e.g. TotalSegmentator), or the cohort is refitted with `fem_setup.clamp.points: ["hilum", "airways"]` and gets its own rule. **Decision needed**; for now the three trees are required.
 4. **Calibration updates.** The rule is in the package (`config.E_RULE_A`, `E_RULE_B`, `E_RULE_INFO`). A new calibration = a new package version, and the extension pins it.

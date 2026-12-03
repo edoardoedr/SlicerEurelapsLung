@@ -39,7 +39,7 @@ On karl01 (Apple M2, Slicer 5.13 arm64), a whole run with the geometry, 40 % col
 Add the `LungCollapse` folder to *Edit → Application settings → Modules → Additional module paths*, or build the extension. The first *Apply* offers to install:
 
 - **torch**, from the *PyTorch* extension (Extensions Manager). On a Mac, use the **Apple Silicon** build of Slicer. The Intel build gets only torch 2.2.2, and the PyTorch extension then downgrades Slicer's numpy to 1.x.
-- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.3.0`. Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
+- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.3.1`. Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
 
 Slicer's VTK is used; no second VTK is installed. The extension checks this.
 
@@ -73,7 +73,7 @@ After new fits, `main_calibrate.py --make-default` rewrites the file, and the pa
 ## Model and limits
 
 - The stiffness comes from the collapse % through a rule calibrated on 13 patients, collapse 23–86 %, supine CT to supine collapse. Outside that range it is an extrapolation, and the module says so.
-- The lateral decubitus position enters as a body force. The rule was not validated in that position.
+- A collapse position other than the CT's (lateral decubitus, prone) is modelled as the patient turned with the lung inflated, then collapsed, as in the operating room (eurelaps_lung 0.3.1): the pleural gradient of the new position is released, the inflated shape is the supine CT's. The rule was not validated in that position.
 - The hilum is taken from the inflated lung. When a ring centre is more than 50 mm from the hilum, a warning is shown: check the rings.
 - The airways, arteries and veins are all required.
 - The limit of compression uses one φ for the whole lung; the trapped share of the emphysematous air (0.54) is a cohort estimate made at the end of a pneumothorax, an upper value for a deflation with suction. The pressure-driven mode with the limit is not validated against surgical CTs.
