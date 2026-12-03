@@ -205,12 +205,12 @@ def main(argv=None):
         if args.collapse is not None:
             pct = float(args.collapse)
         elif "p0_Pa" in coll and isinstance(E_cfg, (int, float)):     # p0 given: the module's q0 estimate
-            pct = min(max((math.log10(coll["p0_Pa"] / E_cfg) + 0.9351) / 0.010662, 0.0), 95.0)
+            pct = min(max((math.log10(coll["p0_Pa"] / E_cfg) + 0.9676) / 0.011076, 0.0), 95.0)
         else:
             pct = 100.0 * (1.0 - coll.get("volume_ratio", 0.5))
     ratio = 1.0 - pct / 100.0
     log.info("=== collapse ===")
-    E = 10.0 ** (3.5380 - 0.012883 * pct)
+    E = 10.0 ** (3.5183 - 0.013229 * pct)
     for i, q0 in enumerate((0.40, 0.48, 0.45)):
         time.sleep(3 * args.delay)
         log.info("solve %d: q0 %.4f -> volume ratio %.4f (target %.4f)", i + 1, q0, ratio * (1 + 0.02 * (2 - i)), ratio)
@@ -304,7 +304,7 @@ def main(argv=None):
 
     summary = dict(kind="collapse", patient=cfg.get("patient"), run_name=args.run, solver="fake",
                    physics=dict(E_Pa=E, q0=0.45, p0_Pa=0.45 * E, nu=0.3, tissue_density_kg_m3=200.0,
-                                E_rule=dict(rule="collapse", a=3.5380, b=-0.012883, collapse_percent=pct)),
+                                E_rule=dict(rule="collapse", a=3.5183, b=-0.013229, collapse_percent=pct)),
                    volume_ratio=ratio, collapse_percent=pct, solves=3, failed_solves=0,
                    elapsed_min=(time.time() - t_start) / 60.0, wall=True, wall_max_penetration_mm=0.8,
                    fake=True)

@@ -180,7 +180,10 @@ rows = [
         margins=0))),
     ("Inflated volume:", Label("inflatedVolumeLabel", "-")),
     (None, W("QCheckBox", "compareCheckBox", text="Compare with a collapsed lung (validation)",
-             param="compareCollapsed")),
+             param="compareCollapsed",
+             toolTip="Give the collapsed lung when the CT is a pneumothorax CT: the lung density is then "
+                     "measured on it (and the emphysema on the other lung). Without it the CT is read as the "
+                     "CT of the inflated lung.")),
     (("Collapsed lung:", "collapsedLabel"),
      SourceRow("collapsed", SegScene("collapsed", True, "The collapsed lung (several segments are merged)"),
                MultiFiles("collapsed", "The collapsed lung (several files are merged)"))),
@@ -254,10 +257,6 @@ collapse = Collapsible("collapseCollapsibleButton", "Collapse", VBox(
             W("QRadioButton", "emphysemaNoRadio", text="No",
               toolTip="No emphysema to consider: only the tissue limits the collapse"),
             HSpacer(), margins=0))),
-        (None, W("QCheckBox", "barrierCheckBox", param="barrier",
-                 text="Limit of compression (tissue + air trapped by emphysema, from the CT)",
-                 toolTip="The lung cannot lose more volume than the air that can leave. Needed for a surgical "
-                         "pressure (12 mmHg = 1600 Pa); without it the cohort-like collapses are unchanged")),
         (None, Label("tissueNoteLabel", "")),
     )),
     GroupBox("sequenceGroupBox", "Position and sequence", Form(
