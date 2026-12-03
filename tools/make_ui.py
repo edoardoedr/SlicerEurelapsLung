@@ -162,6 +162,8 @@ def SegScene(n, multi, tip):
 
 
 LUNG_TIP = ("One segment, or several (e.g. the lobes): they are merged into one lung")
+TUMOUR_TIP = ("Optional: a tumour (or any target) inside the lung to collapse; it moves with the lung "
+              "tissue (same stiffness) and is shown in the sequence")
 rows = [
     ("CT:", SourceRow("ct", NodeCombo("ctNodeSelector", ["vtkMRMLScalarVolumeNode"],
                                       toolTip="For display, as the reference of the segmentation, and for the limit of compression (lung density and emphysema volume are measured on it)"),
@@ -193,6 +195,16 @@ inputs = Collapsible("inputsCollapsibleButton", "Inputs", VBox(
     W("QCheckBox", "removeLoadedCheckBox", text="Remove the inputs loaded from files after the run",
       toolTip="Remove from the scene the files loaded by this module once the run is done"),
     Label("inputStatusLabel", "")))
+
+# ------------------------------------------------------------------ Tumour
+tumour = Collapsible("tumourCollapsibleButton", "Tumour", VBox(
+    Form(("Tumour:", SourceRow("tumour", SegScene("tumour", False, TUMOUR_TIP),
+                               Path("tumourPathEdit", FILE_FILTERS, TUMOUR_TIP + ". " + SEG_FILES))),
+         margins=0),
+    Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the collapse. It "
+                             "moves with the lung tissue (same stiffness): it does not change the collapse, and it is "
+                             "compressed like the tissue around it. Its results are under Run and outputs."),
+), collapsed=False)
 
 # ------------------------------------------------------------------ Collapse
 def GroupBox(name, title, layout):
@@ -265,6 +277,11 @@ advanced = Collapsible("advancedCollapsibleButton", "Advanced", Form(
     ("CT position:", Combo("ctPositionComboBox", [], param="ctPosition")),
     ("Wall margin:", HBox(W("QDoubleSpinBox", "wallMarginSpinBox", param="wallMargin", decimals=1, minimum=0.0,
                             maximum=30.0, singleStep=0.5, value=5.0, suffix=" mm"), HSpacer())),
+    ("Surface nodes:", HBox(W("QSpinBox", "surfaceNodesSpinBox", param="surfaceNodes", minimum=200, maximum=3000,
+                              singleStep=20, value=480,
+                              toolTip="Nodes of the lung surface after the remesh (geometry.target_nodes): the "
+                                      "resolution of the model. 480 = the calibration's"), HSpacer())),
+    (None, Label("surfaceNodesNoteLabel", "")),
     ("Device:", Combo("deviceComboBox", [], param="device")),
     (None, W("QCheckBox", "rebuildGeometryCheckBox", param="rebuildGeometry",
              text="Rebuild the geometry (surface, hilum, mesh)")),
@@ -274,20 +291,27 @@ advanced = Collapsible("advancedCollapsibleButton", "Advanced", Form(
 
 # ------------------------------------------------------------------ Run and outputs
 results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
-    Form(("Output folder:", Path("outputDirPathLineEdit", DIR_FILTERS,
-                                 "Keeps every file of the run. Empty = temporary folder")),
-         (None, Label("outputNoteLabel", "Empty = temporary folder, deleted when the scene is closed.")),
-         margins=0),
     HBox(W("QPushButton", "applyButton", text="Apply", enabled=False),
          W("QPushButton", "cancelButton", text="Cancel", enabled=False),
-         W("QPushButton", "saveOutputsButton", text="Save outputs...", enabled=False,
-           toolTip="Copy the temporary work folder to a folder of your choice")),
+         W("QPushButton", "removeResultsButton", text="Remove results", enabled=False,
+           toolTip="Remove the results of all the runs from the scene (their folders and everything in them). "
+                   "Files on disk are not touched. A folder renamed in the Data module is kept")),
     W("QProgressBar", "progressBar", value=0, visible=False),
     Label("stageLabel", ""),
     Label("warningsLabel", ""),
+    Form(("Output folder:", Path("outputDirPathLineEdit", DIR_FILTERS,
+                                 "Keeps every file of the run. Empty = temporary folder")),
+         (None, Label("outputNoteLabel", "Empty = temporary folder, deleted when the scene is closed.")),
+         (None, Label("outputWhereLabel", "")),
+         margins=0),
+    HBox(W("QPushButton", "saveOutputsButton", text="Save outputs...", enabled=False,
+           toolTip="Copy the temporary work folder to a folder of your choice"), HSpacer()),
     Group("logGroupBox", "Log", VBox(W("QPlainTextEdit", "logTextEdit", readOnly=True,
                                        maximumBlockCount=2000)), collapsed=True),
+    W("QLabel", "lungParametersLabel", text="<b>Lung parameters</b>", visible=False),
     W("qMRMLTableView", "resultsTableView", visible=False),
+    W("QLabel", "tumourResultsLabel", text="<b>Tumour</b>", visible=False),
+    W("qMRMLTableView", "tumourTableView", visible=False),
     W("QWidget", "sequenceWidget", layout=VBox(
         W("QWidget", "sequencePlaceholder", layout=VBox(margins=0)),
         HBox(W("QLabel", "colorByLabel", text="Colour:"), Combo("colorByComboBox",
@@ -299,10 +323,11 @@ results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
         W("QCheckBox", "showInflatedCheckBox", text="Inflated lung", checked=True),
         W("QCheckBox", "showPredictionCheckBox", text="Prediction", checked=True),
         W("QCheckBox", "showTargetCheckBox", text="Real collapsed", checked=True),
-        W("QCheckBox", "showHilumCheckBox", text="Hilum and rings", checked=True)), collapsed=False),
+        W("QCheckBox", "showHilumCheckBox", text="Hilum and rings", checked=True),
+        W("QCheckBox", "showTumourCheckBox", text="Tumour", checked=True)), collapsed=False),
 ))
 
-root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, collapse, advanced, results, Spacer()))
+root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, tumour, collapse, advanced, results, Spacer()))
 
 CUSTOM = [("qMRMLWidget", "QWidget", "qMRMLWidget.h", 1), ("ctkCollapsibleButton", "QWidget", "ctkCollapsibleButton.h", 1),
           ("ctkCollapsibleGroupBox", "QGroupBox", "ctkCollapsibleGroupBox.h", 1),

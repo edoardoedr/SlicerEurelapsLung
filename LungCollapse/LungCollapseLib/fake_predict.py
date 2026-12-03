@@ -78,6 +78,12 @@ def distances(implicit, X):
     return np.abs(vtk_to_numpy(out))
 
 
+def vtk_lung_distance(pd):
+    d = vtk.vtkImplicitPolyDataDistance()
+    d.SetInput(pd)
+    return d
+
+
 def ring(center, normal, radius, n=48):
     normal = np.asarray(normal, float) / np.linalg.norm(normal)
     a = np.cross(normal, [1.0, 0.0, 0.0])
@@ -124,6 +130,8 @@ def main(argv=None):
     lung = read_lps(os.path.join(data_dir, inputs["inflated"]))
     collapsed = read_lps(os.path.join(data_dir, inputs["collapsed"])) if inputs.get("collapsed") else None
     airways = read_lps(os.path.join(data_dir, inputs["structures"]["airways"]))
+    tumour = read_lps(os.path.join(data_dir, inputs["tumour"])) if inputs.get("tumour") else None
+    T0 = vtk_to_numpy(tumour.GetPoints().GetData()).astype(float) if tumour is not None else None
     X0 = vtk_to_numpy(lung.GetPoints().GetData()).astype(float)
     V0 = volume(lung)
 
@@ -213,10 +221,11 @@ def main(argv=None):
         target_dist = vtk.vtkImplicitPolyDataDistance()
         target_dist.SetInput(collapsed)
     for d in os.listdir(seq_dir):
-        if d.startswith("frame_"):
+        if d.startswith("frame_") or d.startswith("tumour_"):
             os.remove(os.path.join(seq_dir, d))
     dmax = 0.0
     last = None
+    track, path = [], []
     for i in range(frames + 1):
         lam = i / max(frames, 1)
         s = (1.0 - lam * (1.0 - ratio)) ** (1.0 / 3.0)
@@ -236,10 +245,57 @@ def main(argv=None):
         pd.GetCellData().AddArray(pa)
         write_lps(pd, os.path.join(seq_dir, "frame_%03d.vtp" % i))
         last = pd
+        if tumour is not None:                            # the tumour shrinks towards the hilum with the lung
+            Tt = H + (T0 - H) * s
+            tp = vtk.vtkPolyData()
+            tp.DeepCopy(tumour)
+            tp.GetPoints().SetData(numpy_to_vtk(Tt, deep=True))
+            point_array(tp, "Displacement_mm", Tt - T0)
+            write_lps(tp, os.path.join(seq_dir, "tumour_%03d.vtp" % i))
+            c, c0 = Tt.mean(0), T0.mean(0)
+            travelled = (track[-1][16] + float(np.linalg.norm(c - path[-1]))) if path else 0.0
+            path.append(c)
+            d = float(distances(vtk_lung_distance(pd), c[None])[0])
+            v_t = volume(tp) / 1000
+            track.append([i, 100 * lam, 100 * s ** 3, 100 * (1 - s ** 3), *c, *(c - c0),
+                          float(np.linalg.norm(c - c0)), d, d, *c, travelled, v_t, 100 * (s ** 3 - 1)])
+            last_tumour = tp
         if i % 5 == 0 or i == frames:
             log.info("frame %3d/%d  load %5.1f%%  (%.0f s)", i, frames, 100 * lam, time.time() - t_start)
         time.sleep(args.delay / 3)
     write_lps(last, os.path.join(run_dir, "surface.vtp"))
+    tumour_summary = None
+    if tumour is not None:
+        write_lps(tumour, os.path.join(run_dir, "tumour_reference.vtp"))
+        write_lps(last_tumour, os.path.join(run_dir, "tumour.vtp"))
+        pl = vtk.vtkPolyData()
+        pp = vtk.vtkPoints()
+        pp.SetData(numpy_to_vtk(np.asarray(path), deep=True))
+        pl.SetPoints(pp)
+        cells = vtk.vtkCellArray()
+        for k in range(len(path) - 1):
+            cells.InsertNextCell(2)
+            cells.InsertCellPoint(k)
+            cells.InsertCellPoint(k + 1)
+        pl.SetLines(cells)
+        write_lps(pl, os.path.join(seq_dir, "tumour_path.vtp"))
+        cols = ("frame,load_percent,volume_percent,collapse_percent,centroid_L,centroid_P,centroid_S,disp_L,disp_P,"
+                "disp_S,disp_mm,depth_mm,edge_to_pleura_mm,pleura_L,pleura_P,pleura_S,path_mm,volume_mL,volume_change_percent")
+        with open(os.path.join(seq_dir, "tumour_track.csv"), "w") as f:
+            f.write(cols + "\n")
+            for r in track:
+                f.write("%d," % r[0] + ",".join("%.3f" % v for v in r[1:]) + "\n")
+        last_row = track[-1]
+        tumour_summary = dict(points=int(len(T0)), volume_mL=volume(tumour) / 1000, centroid_mm=T0.mean(0).tolist(),
+                              points_outside_lung=0, max_outside_mm=0.0, space="LPS",
+                              path_length_mm=last_row[16], frames=len(track),
+                              inflated=dict(depth_mm=track[0][11], edge_to_pleura_mm=track[0][12],
+                                            closest_pleura_mm=list(track[0][13:16]), volume_mL=volume(tumour) / 1000),
+                              collapsed=dict(centroid_mm=list(last_row[4:7]), displacement_mm=list(last_row[7:10]),
+                                             displacement_norm_mm=last_row[10], depth_mm=last_row[11],
+                                             closest_pleura_mm=list(last_row[13:16]), edge_to_pleura_mm=last_row[12],
+                                             volume_mL=volume(last_tumour) / 1000,
+                                             volume_change_percent=last_row[18]))
     if collapsed is not None:
         write_lps(collapsed, os.path.join(seq_dir, "target.vtp"))
     if os.path.isfile(os.path.join(out, "hilum_anchor.mrk.json")):
@@ -252,6 +308,8 @@ def main(argv=None):
                    volume_ratio=ratio, collapse_percent=pct, solves=3, failed_solves=0,
                    elapsed_min=(time.time() - t_start) / 60.0, wall=True, wall_max_penetration_mm=0.8,
                    fake=True)
+    if tumour_summary is not None:
+        summary["tumour"] = tumour_summary
     if collapsed is not None:
         err = distances(target_dist, vtk_to_numpy(last.GetPoints().GetData()))
         summary.update(assd_mm=float(err.mean()), mean_err_mm=float(err.mean()),

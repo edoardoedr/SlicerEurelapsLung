@@ -29,6 +29,7 @@ _STRUCTURE_PATTERNS = {
 _LUNG = re.compile(r"lung|lobe|polmon|lobo", re.I)
 _NOT_LUNG = re.compile(r"airway|bronch|trachea|arter|vein|vena|vene|vessel|vas[ic]|nodul|tumou?r|wall|lesion", re.I)
 _COLLAPSED = re.compile(r"collaps|atelect|pneumo", re.I)
+_TUMOUR = re.compile(r"tumou?r|tumore|nodul|lesion|cancer|carcinom|neoplas|\bmass", re.I)
 _LEFT = re.compile(r"(^|[^a-z])(left|l|lt|sx|sin|sinistr[oa]?)([^a-z]|$)", re.I)
 _RIGHT = re.compile(r"(^|[^a-z])(right|r|rt|dx|destr[oa]?)([^a-z]|$)", re.I)
 
@@ -67,6 +68,10 @@ def is_collapsed_name(name):
     return bool(_COLLAPSED.search(name))
 
 
+def is_tumour_name(name):
+    return bool(_TUMOUR.search(name)) and not _STRUCTURE_PATTERNS["arteries"].search(name)
+
+
 def segment_side(segmentationNode, segmentId, name=None):
     """Side of a segment: from its name, else from the x of its centre (RAS: x > 0 is the patient's right)."""
     name = name if name is not None else segmentationNode.GetSegmentation().GetSegment(segmentId).GetName()
@@ -87,8 +92,8 @@ def guess(segmentationNode, collapsedNode=None):
 
     {"side": "left"|"right"|None, "lungs": {"left": [ids], "right": [ids]},
      "airways": id|None, "arteries": id|None, "veins": id|None, "collapsed": id|None (in collapsedNode,
-     default the same segmentation)}"""
-    out = {"side": None, "lungs": {"left": [], "right": []}, "collapsed": None}
+     default the same segmentation), "tumour": id|None}"""
+    out = {"side": None, "side_from": None, "lungs": {"left": [], "right": []}, "collapsed": None, "tumour": None}
     out.update({s: None for s in STRUCTURES})
     collapsed_side = None
     whole = {"left": False, "right": False}
@@ -96,6 +101,9 @@ def guess(segmentationNode, collapsedNode=None):
         for structure, pattern in _STRUCTURE_PATTERNS.items():
             if out[structure] is None and pattern.search(name):
                 out[structure] = sid
+        if out["tumour"] is None and is_tumour_name(name):
+            out["tumour"] = sid
+            continue
         if is_collapsed_name(name):
             if collapsedNode is None or collapsedNode is segmentationNode:
                 out["collapsed"] = out["collapsed"] or sid
@@ -117,13 +125,13 @@ def guess(segmentationNode, collapsedNode=None):
     # the side: the one of a collapsed segment, else the only side present, else the side segmented as
     # one whole lung (the other given as lobes), else left
     if collapsed_side:
-        out["side"] = collapsed_side
+        out["side"], out["side_from"] = collapsed_side, "collapsed"
     elif bool(out["lungs"]["left"]) != bool(out["lungs"]["right"]):
-        out["side"] = "left" if out["lungs"]["left"] else "right"
+        out["side"], out["side_from"] = ("left" if out["lungs"]["left"] else "right"), "only"
     elif whole["left"] != whole["right"]:
-        out["side"] = "left" if whole["left"] else "right"
+        out["side"], out["side_from"] = ("left" if whole["left"] else "right"), "whole"
     elif out["lungs"]["left"]:
-        out["side"] = "left"
+        out["side"], out["side_from"] = "left", "default"
     return out
 
 

@@ -2,7 +2,7 @@
 <ui version="4.0">
  <class>LungCollapse</class>
  <widget class="qMRMLWidget" name="LungCollapse">
-  <layout class="QVBoxLayout" name="vbox_85">
+  <layout class="QVBoxLayout" name="vbox_96">
    <item>
     <widget class="ctkCollapsibleButton" name="inputsCollapsibleButton">
      <property name="text">
@@ -952,16 +952,16 @@
     </widget>
    </item>
    <item>
-    <widget class="ctkCollapsibleButton" name="collapseCollapsibleButton">
+    <widget class="ctkCollapsibleButton" name="tumourCollapsibleButton">
      <property name="text">
-      <string>Collapse</string>
+      <string>Tumour</string>
      </property>
      <property name="collapsed">
       <bool>false</bool>
      </property>
-     <layout class="QVBoxLayout" name="vbox_62">
+     <layout class="QVBoxLayout" name="vbox_42">
       <item>
-       <layout class="QFormLayout" name="form_40">
+       <layout class="QFormLayout" name="form_41">
         <property name="leftMargin">
          <number>0</number>
         </property>
@@ -975,7 +975,145 @@
          <number>0</number>
         </property>
         <item row="0" column="0">
-         <widget class="QLabel" name="label_39">
+         <widget class="QLabel" name="label_40">
+          <property name="text">
+           <string>Tumour:</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QWidget" name="tumourRow">
+          <layout class="QVBoxLayout" name="vbox_39">
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <layout class="QHBoxLayout" name="hbox_38">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QRadioButton" name="tumourSceneRadio">
+               <property name="text">
+                <string>Scene</string>
+               </property>
+               <property name="checked">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QRadioButton" name="tumourFileRadio">
+               <property name="text">
+                <string>File</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="hspacer_37">
+               <property name="orientation">
+                <enum>Qt::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>40</width>
+                 <height>20</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QStackedWidget" name="tumourStack">
+             <property name="currentIndex">
+              <number>0</number>
+             </property>
+             <widget class="qMRMLSegmentSelectorWidget" name="tumourSegmentSelector">
+              <property name="multiSelection">
+               <bool>false</bool>
+              </property>
+              <property name="noneEnabled">
+               <bool>true</bool>
+              </property>
+              <property name="segmentationNodeSelectorVisible">
+               <bool>true</bool>
+              </property>
+              <property name="toolTip">
+               <string>Optional: a tumour (or any target) inside the lung to collapse; it moves with the lung tissue (same stiffness) and is shown in the sequence</string>
+              </property>
+             </widget>
+             <widget class="ctkPathLineEdit" name="tumourPathEdit">
+              <property name="filters">
+               <set>ctkPathLineEdit::Files|ctkPathLineEdit::Readable</set>
+              </property>
+              <property name="toolTip">
+               <string>Optional: a tumour (or any target) inside the lung to collapse; it moves with the lung tissue (same stiffness) and is shown in the sequence. Segmentation, labelmap or surface (.seg.nrrd, .nrrd, .nii, .nii.gz, .vtk, .vtp, .stl)</string>
+              </property>
+             </widget>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QLabel" name="tumourNoteLabel">
+        <property name="text">
+         <string>Optional: a tumour inside the lung to collapse, followed through the collapse. It moves with the lung tissue (same stiffness): it does not change the collapse, and it is compressed like the tissue around it. Its results are under Run and outputs.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="ctkCollapsibleButton" name="collapseCollapsibleButton">
+     <property name="text">
+      <string>Collapse</string>
+     </property>
+     <property name="collapsed">
+      <bool>false</bool>
+     </property>
+     <layout class="QVBoxLayout" name="vbox_68">
+      <item>
+       <layout class="QFormLayout" name="form_46">
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item row="0" column="0">
+         <widget class="QLabel" name="label_45">
           <property name="text">
            <string>Drive the collapse by:</string>
           </property>
@@ -983,7 +1121,7 @@
         </item>
         <item row="0" column="1">
          <widget class="QWidget" name="driveWidget">
-          <layout class="QHBoxLayout" name="hbox_38">
+          <layout class="QHBoxLayout" name="hbox_44">
            <property name="leftMargin">
             <number>0</number>
            </property>
@@ -1020,7 +1158,7 @@
             </widget>
            </item>
            <item>
-            <spacer name="hspacer_37">
+            <spacer name="hspacer_43">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
@@ -1042,10 +1180,10 @@
         <property name="title">
          <string>Collapse</string>
         </property>
-        <layout class="QVBoxLayout" name="vbox_45">
+        <layout class="QVBoxLayout" name="vbox_51">
          <item>
           <widget class="QWidget" name="percentRowsWidget">
-           <layout class="QFormLayout" name="form_43">
+           <layout class="QFormLayout" name="form_49">
             <property name="leftMargin">
              <number>0</number>
             </property>
@@ -1104,7 +1242,7 @@
              </widget>
             </item>
             <item row="1" column="1">
-             <layout class="QHBoxLayout" name="hbox_42">
+             <layout class="QHBoxLayout" name="hbox_48">
               <item>
                <widget class="QDoubleSpinBox" name="collapseVolumeSpinBox">
                 <property name="decimals">
@@ -1135,7 +1273,7 @@
                </widget>
               </item>
               <item>
-               <spacer name="hspacer_41">
+               <spacer name="hspacer_47">
                 <property name="orientation">
                  <enum>Qt::Horizontal</enum>
                 </property>
@@ -1167,7 +1305,7 @@
          </item>
          <item>
           <widget class="QWidget" name="estimateRowsWidget">
-           <layout class="QFormLayout" name="form_44">
+           <layout class="QFormLayout" name="form_50">
             <property name="leftMargin">
              <number>0</number>
             </property>
@@ -1218,16 +1356,16 @@
         <property name="title">
          <string>Stiffness and pressure</string>
         </property>
-        <layout class="QFormLayout" name="form_52">
+        <layout class="QFormLayout" name="form_58">
          <item row="0" column="0">
-          <widget class="QLabel" name="label_50">
+          <widget class="QLabel" name="label_56">
            <property name="text">
             <string>Stiffness E:</string>
            </property>
           </widget>
          </item>
          <item row="0" column="1">
-          <layout class="QHBoxLayout" name="hbox_47">
+          <layout class="QHBoxLayout" name="hbox_53">
            <item>
             <widget class="QDoubleSpinBox" name="eSpinBox">
              <property name="decimals">
@@ -1273,7 +1411,7 @@
             </widget>
            </item>
            <item>
-            <spacer name="hspacer_46">
+            <spacer name="hspacer_52">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
@@ -1288,14 +1426,14 @@
           </layout>
          </item>
          <item row="1" column="0">
-          <widget class="QLabel" name="label_51">
+          <widget class="QLabel" name="label_57">
            <property name="text">
             <string>Pressure p0:</string>
            </property>
           </widget>
          </item>
          <item row="1" column="1">
-          <layout class="QHBoxLayout" name="hbox_49">
+          <layout class="QHBoxLayout" name="hbox_55">
            <item>
             <widget class="QDoubleSpinBox" name="p0SpinBox">
              <property name="decimals">
@@ -1335,7 +1473,7 @@
             </widget>
            </item>
            <item>
-            <spacer name="hspacer_48">
+            <spacer name="hspacer_54">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
@@ -1367,9 +1505,9 @@
         <property name="title">
          <string>Lung tissue</string>
         </property>
-        <layout class="QFormLayout" name="form_56">
+        <layout class="QFormLayout" name="form_62">
          <item row="0" column="0">
-          <widget class="QLabel" name="label_55">
+          <widget class="QLabel" name="label_61">
            <property name="text">
             <string>Emphysema:</string>
            </property>
@@ -1377,7 +1515,7 @@
          </item>
          <item row="0" column="1">
           <widget class="QWidget" name="emphysemaWidget">
-           <layout class="QHBoxLayout" name="hbox_54">
+           <layout class="QHBoxLayout" name="hbox_60">
             <property name="leftMargin">
              <number>0</number>
             </property>
@@ -1411,7 +1549,7 @@
              </widget>
             </item>
             <item>
-             <spacer name="hspacer_53">
+             <spacer name="hspacer_59">
               <property name="orientation">
                <enum>Qt::Horizontal</enum>
               </property>
@@ -1444,9 +1582,9 @@
         <property name="title">
          <string>Position and sequence</string>
         </property>
-        <layout class="QFormLayout" name="form_61">
+        <layout class="QFormLayout" name="form_67">
          <item row="0" column="0">
-          <widget class="QLabel" name="label_59">
+          <widget class="QLabel" name="label_65">
            <property name="text">
             <string>Position during the collapse:</string>
            </property>
@@ -1473,14 +1611,14 @@
           </widget>
          </item>
          <item row="2" column="0">
-          <widget class="QLabel" name="label_60">
+          <widget class="QLabel" name="label_66">
            <property name="text">
             <string>Sequence:</string>
            </property>
           </widget>
          </item>
          <item row="2" column="1">
-          <layout class="QHBoxLayout" name="hbox_58">
+          <layout class="QHBoxLayout" name="hbox_64">
            <item>
             <widget class="QSpinBox" name="framesSpinBox">
              <property name="minimum">
@@ -1504,7 +1642,7 @@
             </widget>
            </item>
            <item>
-            <spacer name="hspacer_57">
+            <spacer name="hspacer_63">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
@@ -1542,16 +1680,16 @@
      <property name="collapsed">
       <bool>true</bool>
      </property>
-     <layout class="QFormLayout" name="form_73">
+     <layout class="QFormLayout" name="form_82">
       <item row="0" column="0">
-       <widget class="QLabel" name="label_69">
+       <widget class="QLabel" name="label_77">
         <property name="text">
          <string>Poisson's ratio:</string>
         </property>
        </widget>
       </item>
       <item row="0" column="1">
-       <layout class="QHBoxLayout" name="hbox_64">
+       <layout class="QHBoxLayout" name="hbox_70">
         <item>
          <widget class="QDoubleSpinBox" name="nuSpinBox">
           <property name="decimals">
@@ -1575,7 +1713,7 @@
          </widget>
         </item>
         <item>
-         <spacer name="hspacer_63">
+         <spacer name="hspacer_69">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
@@ -1590,7 +1728,7 @@
        </layout>
       </item>
       <item row="1" column="0">
-       <widget class="QLabel" name="label_70">
+       <widget class="QLabel" name="label_78">
         <property name="text">
          <string>CT position:</string>
         </property>
@@ -1607,14 +1745,14 @@
        </widget>
       </item>
       <item row="2" column="0">
-       <widget class="QLabel" name="label_71">
+       <widget class="QLabel" name="label_79">
         <property name="text">
          <string>Wall margin:</string>
         </property>
        </widget>
       </item>
       <item row="2" column="1">
-       <layout class="QHBoxLayout" name="hbox_66">
+       <layout class="QHBoxLayout" name="hbox_72">
         <item>
          <widget class="QDoubleSpinBox" name="wallMarginSpinBox">
           <property name="decimals">
@@ -1641,7 +1779,7 @@
          </widget>
         </item>
         <item>
-         <spacer name="hspacer_65">
+         <spacer name="hspacer_71">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
@@ -1656,13 +1794,69 @@
        </layout>
       </item>
       <item row="3" column="0">
-       <widget class="QLabel" name="label_72">
+       <widget class="QLabel" name="label_80">
+        <property name="text">
+         <string>Surface nodes:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <layout class="QHBoxLayout" name="hbox_74">
+        <item>
+         <widget class="QSpinBox" name="surfaceNodesSpinBox">
+          <property name="minimum">
+           <number>200</number>
+          </property>
+          <property name="maximum">
+           <number>3000</number>
+          </property>
+          <property name="singleStep">
+           <number>20</number>
+          </property>
+          <property name="value">
+           <number>480</number>
+          </property>
+          <property name="toolTip">
+           <string>Nodes of the lung surface after the remesh (geometry.target_nodes): the resolution of the model. 480 = the calibration's</string>
+          </property>
+          <property name="SlicerParameterName" stdset="0">
+           <string>surfaceNodes</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="hspacer_73">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item row="4" column="0" colspan="2">
+       <widget class="QLabel" name="surfaceNodesNoteLabel">
+        <property name="text">
+         <string/>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="0">
+       <widget class="QLabel" name="label_81">
         <property name="text">
          <string>Device:</string>
         </property>
        </widget>
       </item>
-      <item row="3" column="1">
+      <item row="5" column="1">
        <widget class="QComboBox" name="deviceComboBox">
         <property name="toolTip">
          <string/>
@@ -1672,7 +1866,7 @@
         </property>
        </widget>
       </item>
-      <item row="4" column="0" colspan="2">
+      <item row="6" column="0" colspan="2">
        <widget class="QCheckBox" name="rebuildGeometryCheckBox">
         <property name="text">
          <string>Rebuild the geometry (surface, hilum, mesh)</string>
@@ -1682,8 +1876,8 @@
         </property>
        </widget>
       </item>
-      <item row="5" column="0" colspan="2">
-       <layout class="QHBoxLayout" name="hbox_68">
+      <item row="7" column="0" colspan="2">
+       <layout class="QHBoxLayout" name="hbox_76">
         <item>
          <widget class="QPushButton" name="showConfigButton">
           <property name="text">
@@ -1695,7 +1889,7 @@
          </widget>
         </item>
         <item>
-         <spacer name="hspacer_67">
+         <spacer name="hspacer_75">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
@@ -1720,52 +1914,9 @@
      <property name="collapsed">
       <bool>false</bool>
      </property>
-     <layout class="QVBoxLayout" name="vbox_83">
+     <layout class="QVBoxLayout" name="vbox_94">
       <item>
-       <layout class="QFormLayout" name="form_75">
-        <property name="leftMargin">
-         <number>0</number>
-        </property>
-        <property name="topMargin">
-         <number>0</number>
-        </property>
-        <property name="rightMargin">
-         <number>0</number>
-        </property>
-        <property name="bottomMargin">
-         <number>0</number>
-        </property>
-        <item row="0" column="0">
-         <widget class="QLabel" name="label_74">
-          <property name="text">
-           <string>Output folder:</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="1">
-         <widget class="ctkPathLineEdit" name="outputDirPathLineEdit">
-          <property name="filters">
-           <set>ctkPathLineEdit::Dirs|ctkPathLineEdit::Drives|ctkPathLineEdit::NoDot|ctkPathLineEdit::NoDotDot</set>
-          </property>
-          <property name="toolTip">
-           <string>Keeps every file of the run. Empty = temporary folder</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="0" colspan="2">
-         <widget class="QLabel" name="outputNoteLabel">
-          <property name="text">
-           <string>Empty = temporary folder, deleted when the scene is closed.</string>
-          </property>
-          <property name="wordWrap">
-           <bool>true</bool>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="hbox_76">
+       <layout class="QHBoxLayout" name="hbox_83">
         <item>
          <widget class="QPushButton" name="applyButton">
           <property name="text">
@@ -1787,15 +1938,15 @@
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="saveOutputsButton">
+         <widget class="QPushButton" name="removeResultsButton">
           <property name="text">
-           <string>Save outputs...</string>
+           <string>Remove results</string>
           </property>
           <property name="enabled">
            <bool>false</bool>
           </property>
           <property name="toolTip">
-           <string>Copy the temporary work folder to a folder of your choice</string>
+           <string>Remove the results of all the runs from the scene (their folders and everything in them). Files on disk are not touched. A folder renamed in the Data module is kept</string>
           </property>
          </widget>
         </item>
@@ -1832,6 +1983,89 @@
        </widget>
       </item>
       <item>
+       <layout class="QFormLayout" name="form_85">
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item row="0" column="0">
+         <widget class="QLabel" name="label_84">
+          <property name="text">
+           <string>Output folder:</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="ctkPathLineEdit" name="outputDirPathLineEdit">
+          <property name="filters">
+           <set>ctkPathLineEdit::Dirs|ctkPathLineEdit::Drives|ctkPathLineEdit::NoDot|ctkPathLineEdit::NoDotDot</set>
+          </property>
+          <property name="toolTip">
+           <string>Keeps every file of the run. Empty = temporary folder</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="0" colspan="2">
+         <widget class="QLabel" name="outputNoteLabel">
+          <property name="text">
+           <string>Empty = temporary folder, deleted when the scene is closed.</string>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="0" colspan="2">
+         <widget class="QLabel" name="outputWhereLabel">
+          <property name="text">
+           <string/>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="hbox_87">
+        <item>
+         <widget class="QPushButton" name="saveOutputsButton">
+          <property name="text">
+           <string>Save outputs...</string>
+          </property>
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="toolTip">
+           <string>Copy the temporary work folder to a folder of your choice</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="hspacer_86">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
        <widget class="ctkCollapsibleGroupBox" name="logGroupBox">
         <property name="title">
          <string>Log</string>
@@ -1839,7 +2073,7 @@
         <property name="collapsed">
          <bool>true</bool>
         </property>
-        <layout class="QVBoxLayout" name="vbox_77">
+        <layout class="QVBoxLayout" name="vbox_88">
          <item>
           <widget class="QPlainTextEdit" name="logTextEdit">
            <property name="readOnly">
@@ -1854,7 +2088,34 @@
        </widget>
       </item>
       <item>
+       <widget class="QLabel" name="lungParametersLabel">
+        <property name="text">
+         <string>&lt;b&gt;Lung parameters&lt;/b&gt;</string>
+        </property>
+        <property name="visible">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="qMRMLTableView" name="resultsTableView">
+        <property name="visible">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="tumourResultsLabel">
+        <property name="text">
+         <string>&lt;b&gt;Tumour&lt;/b&gt;</string>
+        </property>
+        <property name="visible">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="qMRMLTableView" name="tumourTableView">
         <property name="visible">
          <bool>false</bool>
         </property>
@@ -1865,7 +2126,7 @@
         <property name="visible">
          <bool>false</bool>
         </property>
-        <layout class="QVBoxLayout" name="vbox_81">
+        <layout class="QVBoxLayout" name="vbox_92">
          <property name="leftMargin">
           <number>0</number>
          </property>
@@ -1880,7 +2141,7 @@
          </property>
          <item>
           <widget class="QWidget" name="sequencePlaceholder">
-           <layout class="QVBoxLayout" name="vbox_78">
+           <layout class="QVBoxLayout" name="vbox_89">
             <property name="leftMargin">
              <number>0</number>
             </property>
@@ -1897,7 +2158,7 @@
           </widget>
          </item>
          <item>
-          <layout class="QHBoxLayout" name="hbox_80">
+          <layout class="QHBoxLayout" name="hbox_91">
            <item>
             <widget class="QLabel" name="colorByLabel">
              <property name="text">
@@ -1923,7 +2184,7 @@
             </widget>
            </item>
            <item>
-            <spacer name="hspacer_79">
+            <spacer name="hspacer_90">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
@@ -1948,7 +2209,7 @@
         <property name="collapsed">
          <bool>false</bool>
         </property>
-        <layout class="QHBoxLayout" name="hbox_82">
+        <layout class="QHBoxLayout" name="hbox_93">
          <item>
           <widget class="QCheckBox" name="showCtCheckBox">
            <property name="text">
@@ -1999,6 +2260,16 @@
            </property>
           </widget>
          </item>
+         <item>
+          <widget class="QCheckBox" name="showTumourCheckBox">
+           <property name="text">
+            <string>Tumour</string>
+           </property>
+           <property name="checked">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
         </layout>
        </widget>
       </item>
@@ -2006,7 +2277,7 @@
     </widget>
    </item>
    <item>
-    <spacer name="spacer_84">
+    <spacer name="spacer_95">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
      </property>
@@ -2182,7 +2453,39 @@
   <connection>
    <sender>LungCollapse</sender>
    <signal>mrmlSceneChanged(vtkMRMLScene*)</signal>
+   <receiver>tumourSegmentSelector</receiver>
+   <slot>setMRMLScene(vtkMRMLScene*)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>10</x>
+     <y>10</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>10</x>
+     <y>10</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>LungCollapse</sender>
+   <signal>mrmlSceneChanged(vtkMRMLScene*)</signal>
    <receiver>resultsTableView</receiver>
+   <slot>setMRMLScene(vtkMRMLScene*)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>10</x>
+     <y>10</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>10</x>
+     <y>10</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>LungCollapse</sender>
+   <signal>mrmlSceneChanged(vtkMRMLScene*)</signal>
+   <receiver>tumourTableView</receiver>
    <slot>setMRMLScene(vtkMRMLScene*)</slot>
    <hints>
     <hint type="sourcelabel">

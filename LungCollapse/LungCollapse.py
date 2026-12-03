@@ -34,14 +34,20 @@ PACKAGE_VERSION = lcdeps.PACKAGE_VERSION        # the eurelaps_lung version the 
 # E [Pa] when the collapse is driven by the pressure (= eurelaps_lung.predict.PRESSURE_E_PA): at 12 mmHg the
 # limit of compression sets the volume, E moves the shape by a few mm (lung_collapse analysis/results.md 7i)
 PRESSURE_E_PA = 1200.0
+# nodes of the lung surface after the remesh (package geometry.target_nodes): the model's resolution. The cohort
+# fits, and so the E rule, used 480; geometry.max_faces is scaled with it (same ratio as the package default)
+SURFACE_NODES, SURFACE_NODES_MIN, SURFACE_NODES_MAX = 480, 200, 3000
 STRUCTURES = lcinputs.STRUCTURES
 LUNGS = ("lungLeft", "lungRight")
-SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed",)       # segmentation inputs (scene: segments; file: files)
+LUNG_SIDE = {"lungLeft": "left", "lungRight": "right"}
+SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed", "tumour")   # segmentation inputs (scene: segments; file: files)
+OPTIONAL_INPUTS = ("tumour",)                           # used when given, never required
 MULTI_INPUTS = LUNGS + ("collapsed",)                   # several segments / files, merged
 INPUT_LABELS = {"ct": "CT", "lungLeft": "left lung", "lungRight": "right lung", "airways": "airways",
-                "arteries": "arteries", "veins": "veins", "collapsed": "collapsed lung"}
+                "arteries": "arteries", "veins": "veins", "collapsed": "collapsed lung", "tumour": "tumour"}
 INPUT_COLORS = {"lungLeft": (0.85, 0.55, 0.45), "lungRight": (0.85, 0.55, 0.45), "airways": (0.9, 0.9, 0.9),
-                "arteries": (0.8, 0.2, 0.2), "veins": (0.2, 0.3, 0.85), "collapsed": (0.5, 0.5, 0.5)}
+                "arteries": (0.8, 0.2, 0.2), "veins": (0.2, 0.3, 0.85), "collapsed": (0.5, 0.5, 0.5),
+                "tumour": (0.1, 0.8, 0.2)}
 LUNG_CLOSING_MM = 1.5   # closing after merging several segments of a lung (fills the fissure gaps)
 GEOMETRY_STEPS = ("geometry", "hilum", "fem_setup")
 
@@ -120,7 +126,8 @@ class LungCollapse(ScriptedLoadableModule):
 Predicts the collapsed lung (pneumothorax) of the patient in the scene with the finite element model of
 <i>eurelaps_lung</i>, and shows the collapse as a sequence over the CT.<br>
 Inputs: a segmentation with the lung (or its lobes), the airways, the pulmonary arteries and veins.
-Optionally, the real collapsed lung, to measure the error of the prediction.
+Optionally, the real collapsed lung, to measure the error of the prediction, and a tumour inside the lung,
+followed through the collapse (its centroid, its depth below the pleura and the closest pleura point).
 """)
         self.parent.acknowledgementText = _("""
 EURELAPS project. The prediction model and its calibration: eurelaps_lung.
@@ -193,6 +200,10 @@ class LungCollapseParameterNode:
     collapsedSegmentation: vtkMRMLSegmentationNode
     collapsedSegmentIds: str = ""
     collapsedPath: str = ""
+    tumourSource: str = "scene"            # optional: a tumour followed through the collapse
+    tumourSegmentation: vtkMRMLSegmentationNode
+    tumourSegmentIds: str = ""
+    tumourPath: str = ""
     side: str = "left"
     # collapse
     collapsePercent: Annotated[float, WithinRange(0.0, 95.0)] = 50.0
@@ -211,6 +222,7 @@ class LungCollapseParameterNode:
     nu: Annotated[float, WithinRange(0.0, 0.49)] = 0.30
     ctPosition: CtPosition = CtPosition.SUPINE
     wallMargin: Annotated[float, WithinRange(0.0, 30.0)] = 5.0
+    surfaceNodes: Annotated[int, WithinRange(SURFACE_NODES_MIN, SURFACE_NODES_MAX)] = SURFACE_NODES
     device: Device = Device.CPU
     rebuildGeometry: bool = False
     # run
@@ -265,9 +277,10 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         # inputs: one row per input, Scene / File
         imageFilters = ["Images (*.nrrd *.nii *.nii.gz *.mha *.mhd *.nhdr)", "All files (*)"]
         ui.ctPathEdit.nameFilters = imageFilters
-        for n in STRUCTURES:
+        for n in STRUCTURES + OPTIONAL_INPUTS:
             getattr(ui, n + "PathEdit").nameFilters = [lcinputs.SEGMENTATION_FILE_FILTER, "All files (*)"]
-        for n in ("ctPathEdit", "airwaysPathEdit", "arteriesPathEdit", "veinsPathEdit", "outputDirPathLineEdit"):
+        for n in ("ctPathEdit", "airwaysPathEdit", "arteriesPathEdit", "veinsPathEdit", "tumourPathEdit",
+                  "outputDirPathLineEdit"):
             getattr(ui, n).settingKey = "LungCollapse/" + n
         for n in SEG_INPUTS:
             sel = getattr(ui, n + "SegmentSelector")
@@ -285,6 +298,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.resultsTableView.setVisible(False)
         ui.progressBar.setVisible(False)
         ui.resultsTableView.setMRMLScene(slicer.mrmlScene)
+        ui.tumourTableView.setMRMLScene(slicer.mrmlScene)
+        ui.tumourTableView.setVisible(False)
 
         # connections
         self.addObserver(slicer.mrmlScene, slicer.mrmlScene.StartCloseEvent, self.onSceneStartClose)
@@ -315,10 +330,11 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.applyButton.clicked.connect(self.onApply)
         ui.cancelButton.clicked.connect(self.onCancel)
         ui.saveOutputsButton.clicked.connect(self.onSaveOutputs)
+        ui.removeResultsButton.clicked.connect(self.onRemoveResults)
         ui.showConfigButton.clicked.connect(self.onShowConfig)
         ui.colorByComboBox.currentIndexChanged.connect(self.onColorBy)
         for cb in (ui.showCtCheckBox, ui.showInflatedCheckBox, ui.showPredictionCheckBox, ui.showTargetCheckBox,
-                   ui.showHilumCheckBox):
+                   ui.showHilumCheckBox, ui.showTumourCheckBox):
             cb.toggled.connect(self.updateVisibility)
 
         self._volumeTimer = qt.QTimer()
@@ -352,6 +368,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         self._inflatedMl = None
         self.ui.sequenceWidget.setVisible(False)
         self.ui.resultsTableView.setVisible(False)
+        self.ui.lungParametersLabel.setVisible(False)
+        self.ui.outputWhereLabel.text = ""
+        self.showTumourTables(None)
         self.ui.saveOutputsButton.enabled = False
         if self.parent.isEntered:
             self.initializeParameterNode()
@@ -465,7 +484,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         p = self._parameterNode
         g = lcinputs.guess(node)
         wanted = {"lungLeft": g["lungs"]["left"], "lungRight": g["lungs"]["right"], "collapsed":
-                  [g["collapsed"]] if g["collapsed"] else []}
+                  [g["collapsed"]] if g["collapsed"] else [], "tumour": [g["tumour"]] if g.get("tumour") else []}
         wanted.update({s: [g[s]] if g[s] else [] for s in STRUCTURES})
         self._updating = True
         try:
@@ -480,14 +499,18 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             if g["collapsed"] and self.source("collapsed") == "scene" and (
                     row is None or row != "collapsed") and not p.compareCollapsed:
                 p.compareCollapsed = True
-            if g["side"]:
-                p.side = g["side"]
-                (self.ui.sideLeftRadio if g["side"] == "left" else self.ui.sideRightRadio).checked = True
         finally:
             self._updating = False
-        self.ui.sideNoteLabel.text = _("(from the segment names)") if g["side"] else ""
         for n in SEG_INPUTS:
             self._syncFromSelector(n)
+        # the side: the collapsed lung's name wins; else the lung row the user just chose; else the guess
+        if g["side_from"] == "collapsed":
+            self._setSide(g["side"], _("(from the collapsed lung's name)"))
+        elif row in LUNGS and self.logic.inputAvailable(p, row):
+            self._setSide(LUNG_SIDE[row], _("(the lung chosen last)"))
+        elif g["side"]:
+            self._setSide(g["side"], _("(the only lung given)") if g["side_from"] == "only" else
+                          _("(from the segment names)"))
         self.inputsChanged()
 
     def _syncFromSelector(self, n):
@@ -506,6 +529,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         if self._updating or self._parameterNode is None:
             return
         self._syncFromSelector(n)
+        if n in LUNGS and self.logic.inputAvailable(self._parameterNode, n):
+            self._setSide(LUNG_SIDE[n], _("(the lung chosen last)"))
         self.inputsChanged()
 
     def onPathChanged(self, n, path):
@@ -551,27 +576,27 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             if n == "ct":
                 slicer.util.setSliceViewerLayers(background=node, fit=True)
             elif n in LUNGS and self._parameterNode is not None:
-                other = "lungRight" if n == "lungLeft" else "lungLeft"
-                if not self.logic.inputAvailable(self._parameterNode, other):
-                    self._setSide("left" if n == "lungLeft" else "right")
-                elif n == "lungLeft" or n == "lungRight":
-                    side = lcinputs.name_side(" ".join(os.path.basename(x) for x in self._paths("collapsed")))
-                    if side:
-                        self._setSide(side)
+                side = lcinputs.name_side(" ".join(os.path.basename(x) for x in self._paths("collapsed")))
+                if side and self._parameterNode.compareCollapsed:
+                    self._setSide(side, _("(from the collapsed lung's name)"))
+                else:
+                    self._setSide(LUNG_SIDE[n], _("(the lung chosen last)"))
             elif n == "collapsed":
                 side = lcinputs.name_side(" ".join(os.path.basename(x) for x in paths))
                 if side and self.logic.inputAvailable(self._parameterNode, "lung" + side.capitalize()):
-                    self._setSide(side)
+                    self._setSide(side, _("(from the collapsed lung's name)"))
             return node
         return None
 
-    def _setSide(self, side):
+    def _setSide(self, side, why=""):
+        """Set the side to collapse from the inputs (`why` is shown next to the radio buttons)."""
         self._parameterNode.side = side
-        self._updating = True
+        self.ui.sideNoteLabel.text = why
+        was, self._updating = self._updating, True
         try:
             (self.ui.sideLeftRadio if side == "left" else self.ui.sideRightRadio).checked = True
         finally:
-            self._updating = False
+            self._updating = was
 
     def onSideChanged(self, *args):
         if self._updating or self._parameterNode is None:
@@ -579,6 +604,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         side = "left" if self.ui.sideLeftRadio.checked else "right"
         if side != self._parameterNode.side:
             self._parameterNode.side = side
+            self.ui.sideNoteLabel.text = _("(your choice)")
             self.inputsChanged()
 
     def inputsChanged(self):
@@ -837,6 +863,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         left, right = (self.logic.inputAvailable(p, n) for n in LUNGS)
         ui.sideLeftRadio.enabled = left or not right
         ui.sideRightRadio.enabled = right or not left
+        if left != right and p.side != ("left" if left else "right"):     # one lung only: that one
+            self._setSide("left" if left else "right", _("(the only lung given)"))
         ui.collapsedRow.setVisible(p.compareCollapsed)
         ui.collapsedLabel.setVisible(p.compareCollapsed)
         ui.compareNoteLabel.setVisible(p.compareCollapsed)
@@ -856,6 +884,14 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                 self._updating = False
         self.updateCollapseSection()
 
+        # advanced: the model's resolution
+        calibrated = p.surfaceNodes == SURFACE_NODES
+        ui.surfaceNodesNoteLabel.text = (
+            _("As the calibration (the E rule was fitted with {n} nodes).").format(n=SURFACE_NODES) if calibrated
+            else _("Not the calibration's {n}: the E rule is not validated at this resolution; more nodes = finer "
+                   "and slower. The geometry is rebuilt.").format(n=SURFACE_NODES))
+        ui.surfaceNodesNoteLabel.styleSheet = "color: gray" if calibrated else "color: #d07000"
+
         # run
         missing = self.missingInputs()
         ui.inputStatusLabel.text = (_("Missing: ") + ", ".join(missing)) if missing else ""
@@ -866,8 +902,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.saveOutputsButton.enabled = (not running and self.logic.workFolders.temp is not None
                                         and self._results is not None and self._results.get("is_temp", False))
         ui.showConfigButton.enabled = self._lastConfig is not None and os.path.isfile(self._lastConfig)
-        for w in (ui.inputsCollapsibleButton, ui.collapseCollapsibleButton, ui.advancedCollapsibleButton,
-                  ui.outputDirPathLineEdit):
+        ui.removeResultsButton.enabled = not running and bool(lcoutputs.run_folders() or lcoutputs.output_nodes())
+        for w in (ui.inputsCollapsibleButton, ui.tumourCollapsibleButton, ui.collapseCollapsibleButton,
+                  ui.advancedCollapsibleButton, ui.outputDirPathLineEdit):
             w.enabled = not running
 
     # ------------------------------------------------------------------ run
@@ -883,8 +920,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             "physics.gravity.reference": p.ctPosition.value,
             "collapse.sequence_frames": int(p.frames),
             "physics.E_Pa": ({"rule": "collapse"} if p.linkE and p.driveBy != "pressure" else float(p.eValue)),
-            "physics.material.nu": float(p.nu),
+            "physics.materials.parenchyma.nu": float(p.nu),
             "fem_setup.wall.tol_mm": float(p.wallMargin),
+            "geometry.target_nodes": int(p.surfaceNodes),
             "solver.device": p.device.value,
             "rebuild_geometry": bool(p.rebuildGeometry),
             "physics.emphysema": p.emphysema == "yes",
@@ -897,6 +935,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             other = "lungRight" if p.side == "left" else "lungLeft"
             if self.logic.inputAvailable(p, other):
                 roles["contralateral"] = other                # emphysema measured there (pneumothorax CT)
+        if self.logic.inputAvailable(p, "tumour"):
+            roles["tumour"] = "tumour"                        # followed through the collapse
         params["inputs"] = {}
         for role, n in roles.items():
             resolved = self.logic.resolveInput(p, n, load=True)
@@ -906,8 +946,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         params["reference_volume"] = self.logic.resolveCT(p)
         params["ct_key"] = params["reference_volume"].GetID() if params["reference_volume"] is not None else None
         params["name"] = lcinputs.safe_name(self.logic.inputName(p, roles["inflated"]))
-        params["inputs_key"] = "|".join(
-            [p.side] + ["%s:%s:%s" % (r, node.GetID(), ",".join(ids)) for r, (node, ids) in params["inputs"].items()])
+        params["inputs_key"] = "|".join(                  # the tumour is not a model input: same work folder
+            [p.side] + ["%s:%s:%s" % (r, node.GetID(), ",".join(ids)) for r, (node, ids) in params["inputs"].items()
+                        if r not in OPTIONAL_INPUTS])
         return params
 
     def onApply(self):
@@ -968,9 +1009,11 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self._results["p0_Pa"] = result.get("summary", {}).get("physics", {}).get("p0_Pa")
             self._results["collapse_percent"] = result.get("summary", {}).get("collapse_percent")
             self._results["compression"] = result.get("summary", {}).get("compression")
-            ui.stageLabel.text = _("Done in {t:.0f} s: {where}").format(
-                t=result.get("seconds", 0), where=(_("temporary folder") if result.get("is_temp")
-                                                   else str(result.get("work"))))
+            self._results["tumour"] = result.get("summary", {}).get("tumour")
+            ui.stageLabel.text = _("Done in {t:.0f} s.").format(t=result.get("seconds", 0))
+            ui.outputWhereLabel.text = (_("Last run: temporary folder (Save outputs... to keep it).")
+                                        if result.get("is_temp") else
+                                        _("Last run saved in: {where}").format(where=str(result.get("work"))))
             self.showResults()
             p = self._parameterNode
             for n in SEG_INPUTS:                          # the 3D view shows the results; 2D keeps the inputs
@@ -991,10 +1034,12 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         table = r.get("table")
         ui.resultsTableView.setMRMLTableNode(table)
         ui.resultsTableView.setVisible(table is not None)
+        ui.lungParametersLabel.setVisible(table is not None)
         if table is not None:
             ui.resultsTableView.resizeColumnsToContents()
             rows = table.GetNumberOfRows()
             ui.resultsTableView.setMinimumHeight(min(28 + 24 * rows, 420))
+        self.showTumourTables(r.get("tumour_table"))
         browser = r.get("browser")
         self.playWidget.setMRMLSequenceBrowserNode(browser)
         self.seekWidget.setMRMLSequenceBrowserNode(browser)
@@ -1009,6 +1054,17 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         lm = slicer.app.layoutManager()
         if lm is not None and lm.threeDWidget(0) is not None:
             lm.threeDWidget(0).threeDView().resetFocalPoint()
+
+    def showTumourTables(self, table):
+        """The tumour's table, under the lung parameters (None = hidden)."""
+        view = self.ui.tumourTableView
+        view.setMRMLTableNode(table)
+        view.setVisible(table is not None)
+        self.ui.tumourResultsLabel.setVisible(table is not None)
+        if table is not None:
+            view.resizeColumnsToContents()
+            view.setMinimumHeight(28 + 26 * table.GetNumberOfRows())
+            view.setMaximumHeight(32 + 26 * table.GetNumberOfRows())
 
     def onColorBy(self, index):
         r = self._results
@@ -1029,8 +1085,25 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         show(r.get("proxy"), ui.showPredictionCheckBox.checked)
         show(r.get("target"), ui.showTargetCheckBox.checked)
         show(r.get("rings"), ui.showHilumCheckBox.checked)
+        for key in ("tumour_proxy", "tumour_centroid_proxy", "tumour_path", "tumour_reference"):
+            show(r.get(key), ui.showTumourCheckBox.checked)
         for mk in r.get("hilum", []):
             show(mk, ui.showHilumCheckBox.checked)
+
+    def onRemoveResults(self):
+        """Remove the results of all the runs (folders and nodes); renamed (kept) runs stay."""
+        with slicer.util.tryWithErrorDisplay(_("Failed to remove the results."), waitCursor=True):
+            self.playWidget.setMRMLSequenceBrowserNode(None)
+            self.seekWidget.setMRMLSequenceBrowserNode(None)
+            lcoutputs.remove_outputs()
+            self._results = None
+            self.ui.sequenceWidget.setVisible(False)
+            self.ui.resultsTableView.setMRMLTableNode(None)
+            self.ui.resultsTableView.setVisible(False)
+            self.ui.lungParametersLabel.setVisible(False)
+            self.ui.outputWhereLabel.text = ""
+            self.showTumourTables(None)
+        self.updateGui()
 
     def onSaveOutputs(self):
         dest = qt.QFileDialog.getExistingDirectory(slicer.util.mainWindow(), _("Save the outputs in"))
@@ -1088,6 +1161,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         self.runner = None
         self.backend = os.environ.get("LUNGCOLLAPSE_BACKEND", "auto")   # auto | fake | package
         self._closeObserver = slicer.mrmlScene.AddObserver(slicer.mrmlScene.EndCloseEvent, self._onSceneClosed)
+        self._removeObserver = slicer.mrmlScene.AddObserver(slicer.vtkMRMLScene.NodeRemovedEvent, self._onNodeRemoved)
         slicer.app.connect("aboutToQuit()", self._onQuit)
 
     def getParameterNode(self):
@@ -1097,6 +1171,11 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         self.cancel()
         self.workFolders.discard()
         self._inputs = {}
+
+    @vtk.calldata_type(vtk.VTK_OBJECT)
+    def _onNodeRemoved(self, caller, event, node):
+        """The user deleted a run's folder, browser or sequence: the rest of the run goes too (outputs.py)."""
+        lcoutputs.on_node_removed(node)
 
     def _onQuit(self):
         self.cancel()
@@ -1254,7 +1333,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
                 "patient": "patient", "data_dir": ".", "output_dir": "out", "run_name": "predict",
                 "inputs": {}, "geometry": {}, "hilum": {"lung": "inflated"},
                 "fem_setup": {"wall": {"tol_mm": 5.0}},
-                "physics": {"material": {"name": "neo_hookean", "nu": 0.3}, "E_Pa": {"rule": "collapse"},
+                "physics": {"materials": {"parenchyma": {"name": "neo_hookean", "nu": 0.3}}, "E_Pa": {"rule": "collapse"},
                             "gravity": {"reference": "supine", "collapse": "supine"},
                             "collapse": {"volume_ratio": 0.5}},
                 "solver": {"device": "cpu", "linear_solver": "scipy"}, "collapse": {"sequence_frames": 30}}
@@ -1270,6 +1349,8 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             cfg["inputs"]["ct"] = names["ct"]
         if names.get("contralateral"):
             cfg["inputs"]["contralateral"] = [names["contralateral"]]
+        if names.get("tumour"):
+            cfg["inputs"]["tumour"] = names["tumour"]
         ph = cfg.setdefault("physics", {})
         pct = params["collapse_percent"]
         if params.get("physics.collapse.p0_Pa") is not None:          # p0 given: the collapse % is the result
@@ -1279,10 +1360,16 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         ph["gravity"] = {"reference": params["physics.gravity.reference"],
                          "collapse": params["physics.gravity.collapse"]}
         ph["E_Pa"] = params["physics.E_Pa"]
-        ph.setdefault("material", {})["nu"] = params["physics.material.nu"]
+        ph.setdefault("materials", {}).setdefault("parenchyma", {})["nu"] = params["physics.materials.parenchyma.nu"]
         ph["emphysema"] = bool(params.get("physics.emphysema", False))
         # physics.barrier: the package default (the calibrated model, eurelaps_lung >= 0.3.0), not changed here
         cfg.setdefault("fem_setup", {}).setdefault("wall", {})["tol_mm"] = params["fem_setup.wall.tol_mm"]
+        n = params.get("geometry.target_nodes")
+        if n is not None:                                  # the default stays the package's config, unchanged
+            geo = cfg.setdefault("geometry", {})
+            base_n, base_faces = geo.get("target_nodes", SURFACE_NODES), geo.get("max_faces", 1000)
+            geo["target_nodes"] = int(n)
+            geo["max_faces"] = int(round(base_faces * int(n) / base_n))
         solver = cfg.setdefault("solver", {})
         solver["device"] = params["solver.device"]
         if params["solver.device"] == "cuda":
@@ -1292,7 +1379,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
 
     @staticmethod
     def geometryKeys(cfg):
-        inputs = {k: v for k, v in (cfg.get("inputs") or {}).items() if k not in ("ct", "contralateral")}
+        inputs = {k: v for k, v in (cfg.get("inputs") or {}).items() if k not in ("ct", "contralateral", "tumour")}
         return json.dumps(dict({k: cfg.get(k) for k in ("geometry", "hilum", "fem_setup")}, inputs=inputs),
                           sort_keys=True)
 
@@ -1336,7 +1423,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
 
     def run(self, params, progress_callback=None, done_callback=None):
         """Start the prediction (asynchronous). params: the UI values named as the config keys, plus
-        `surfaces` ({inflated, airways, arteries, veins, collapsed}: vtkPolyData in RAS or a file path) and
+        `surfaces` ({inflated, airways, arteries, veins, collapsed, tumour}: vtkPolyData in RAS or a file path) and
         `output_dir` (None = temporary). progress_callback(dict(line, percent, stage, warning));
         done_callback(dict(ok, work, out_dir, run_name, summary, ...))."""
         if self.running():
@@ -1351,6 +1438,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         if params["collapse_percent"] == "target" and surfaces.get("collapsed") is None:
             raise ValueError(_("'Use the collapse % of the collapsed lung' needs the collapsed lung."))
         surfaces.setdefault("contralateral", None)
+        surfaces.setdefault("tumour", None)
         for k in ("inflated",) + STRUCTURES:
             if surfaces.get(k) is None:
                 raise ValueError(_("Missing surface: {k}").format(k=k))
@@ -1364,6 +1452,8 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             names["collapsed"] = "lung_collapsed.vtk"
             if surfaces.get("contralateral") is not None:
                 names["contralateral"] = "lung_contralateral.vtk"
+        if surfaces.get("tumour") is not None:
+            names["tumour"] = "tumour.vtk"
         for k, n in names.items():
             lcinputs.write_vtk_ras(surfaces[k], str(Path(work) / "inputs" / n))
         warnings = lcinputs.check_surfaces({k: surfaces.get(k) for k in names if k != "contralateral"})
@@ -1382,7 +1472,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         config_path.write_text(json.dumps(cfg, indent=2))
 
         # geometry: rebuilt when the inputs or the geometry keys changed, or when asked
-        ghash = lcinputs.surfaces_hash({k: surfaces[k] for k in names if k not in ("ct", "contralateral")},
+        ghash = lcinputs.surfaces_hash({k: surfaces[k] for k in names if k not in ("ct", "contralateral", "tumour")},
                                        self.geometryKeys(cfg))
         steps = []
         if params.get("rebuild_geometry") or lcwork.stored_hash(work) != ghash or not lcwork.has_geometry(work):
@@ -1392,6 +1482,9 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             run_name = "pred_p0_%d" % round(params["physics.collapse.p0_Pa"])
         else:
             run_name = "pred_target" if pct == "target" else ("pred_%g" % round(float(pct), 1)).replace(".", "p")
+        position = params.get("physics.gravity.collapse") or "supine"
+        if position != "supine":                              # another position: its own run folder on disk
+            run_name += "_" + ("lateral" if position.endswith("lateral") else position)
         program, args, env = self.command(work, params, run_name, steps)
         progress = lcprocess.Progress()
         inflated_ml = lcinputs.volume_ml(surfaces["inflated"])
@@ -1403,6 +1496,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
                   "config": str(config_path), "inflated_ml": inflated_ml, "asked": pct,
                   "p0_given": params.get("physics.collapse.p0_Pa"), "name": params["name"],
                   "side": params["side"], "warnings": list(warnings), "inflated_surface": surfaces["inflated"],
+                  "position": params.get("physics.gravity.collapse"),
                   "steps": steps, "fake": not self.use_package()}
 
         def on_line(line):
@@ -1482,7 +1576,37 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
     def loadResults(self, result, colorBy="displacement"):
         """Outputs of a finished run into the scene; returns {role: node}."""
         prefix = "LungCollapse_%s_%s" % (result.get("name", "lung"), result.get("side", ""))
-        lcoutputs.remove_outputs()
+        title = self.runTitle(result)
+        folder = lcoutputs.begin_run(title)                   # the earlier runs stay in their folders, hidden
+        try:
+            nodes = self._loadResults(result, prefix, colorBy)
+            if nodes.get("browser") is not None:
+                nodes["browser"].SetName(title)              # the Sequences toolbar shows the run's name
+        finally:
+            nodes_run = lcoutputs.end_run(folder)
+        nodes["folder"], nodes["run"] = folder, nodes_run
+        return nodes
+
+    @staticmethod
+    def runTitle(result):
+        """The run's name (folder and sequence browser), short: `karl08 L · lateral 50% · 16:31:05`."""
+        pos = {"supine": "supine", "prone": "prone", "left_lateral": "lateral", "right_lateral": "lateral"}.get(
+            result.get("position") or "", result.get("position") or "")
+        asked = result.get("asked")
+        if asked == "target":
+            what = "real %"
+        elif asked is not None:
+            what = "%g%%" % round(float(asked), 1)
+        elif result.get("p0_given") is not None:
+            what = "p0 %.0f Pa" % result["p0_given"]
+        else:
+            what = ""
+        side = {"left": "L", "right": "R"}.get(result.get("side"), result.get("side") or "")
+        parts = [" ".join(x for x in (result.get("name", "lung"), side) if x), " ".join(x for x in (pos, what) if x),
+                 time.strftime("%H:%M:%S")]
+        return " · ".join(x for x in parts if x)
+
+    def _loadResults(self, result, prefix, colorBy):
         nodes = lcoutputs.load_run(result["out_dir"], result["run_name"], prefix=prefix, color_by=colorBy)
         if result.get("inflated_surface") is not None:
             nodes["inflated"] = lcoutputs.add_polydata_model(result["inflated_surface"], prefix + "_inflated",
@@ -1492,6 +1616,10 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             asked = "p0 given: %.0f Pa" % result["p0_given"]
         rows = lcoutputs.summary_rows(result.get("summary", {}), result.get("inflated_ml"), asked)
         nodes["table"] = lcoutputs.results_table(rows, prefix + "_results")
+        trows = lcoutputs.tumour_rows(result.get("summary", {}))
+        if trows:
+            nodes["tumour_table"] = lcoutputs.results_table(trows, prefix + "_tumour_results",
+                                                            headers=lcoutputs.TUMOUR_HEADERS, role="tumour_table")
         nodes["name"] = "%s_%s" % (result.get("name"), result.get("side"))
         # the segmentation stays in 2D, the 3D view shows the results
         return nodes
@@ -1534,7 +1662,8 @@ def _tube_polydata(p0, p1, radius):
 
 def make_synthetic_segmentation(name="LungCollapseTest"):
     """A synthetic chest: left lung (one segment), right lung as two lobes, the three trees crossing the
-    left lung surface medially, and a collapsed left lung. RAS: x > 0 is the patient's right."""
+    left lung surface medially, a collapsed left lung and a tumour in the left lung. RAS: x > 0 is the
+    patient's right."""
     seg = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", name)
     seg.CreateDefaultDisplayNodes()
     pieces = [
@@ -1545,6 +1674,7 @@ def make_synthetic_segmentation(name="LungCollapseTest"):
         ("arteries", _tube_polydata((0, 15, 40), (-60, 15, 0), 7), (0.8, 0.2, 0.2)),
         ("veins", _tube_polydata((0, -15, 30), (-60, -15, -5), 7), (0.2, 0.2, 0.8)),
         ("lung_left_collapsed", _sphere_polydata((-65, 5, 5), (30, 42, 70)), (0.6, 0.6, 0.6)),
+        ("tumour", _sphere_polydata((-95, 0, -40), (8, 8, 8)), (0.1, 0.8, 0.2)),
     ]
     for n, pd, color in pieces:
         seg.AddSegmentFromClosedSurfaceRepresentation(pd, n, color)
@@ -1573,6 +1703,8 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
                          ["lung_lower_lobe_right", "lung_upper_lobe_right"])
         self.assertEqual(name(g["airways"]), "airways")
         self.assertEqual(name(g["collapsed"]), "lung_left_collapsed")
+        self.assertEqual(name(g["tumour"]), "tumour")
+        self.assertNotIn(g["tumour"], g["lungs"]["left"])
         self.assertEqual(lcinputs.name_side("lung_lower_lobe_left"), "left")
         self.assertEqual(lcinputs.name_side("Polmone dx"), "right")
         self.assertIsNone(lcinputs.name_side("lung"))
@@ -1592,8 +1724,9 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         g = lcinputs.guess(seg)
         params = {"side": "left", "collapse_percent": 40.0,
                   "physics.gravity.collapse": "supine", "physics.gravity.reference": "supine",
-                  "collapse.sequence_frames": 6, "physics.E_Pa": {"rule": "collapse"}, "physics.material.nu": 0.3,
-                  "fem_setup.wall.tol_mm": 5.0, "solver.device": "cpu", "rebuild_geometry": False,
+                  "collapse.sequence_frames": 6, "physics.E_Pa": {"rule": "collapse"}, "physics.materials.parenchyma.nu": 0.3,
+                  "fem_setup.wall.tol_mm": 5.0, "geometry.target_nodes": SURFACE_NODES, "solver.device": "cpu",
+                  "rebuild_geometry": False,
                   "output_dir": None, "reference_volume": None, "name": "test", "inputs_key": "test",
                   "inputs": {"inflated": (seg, g["lungs"]["left"]), "collapsed": (seg, [g["collapsed"]])}}
         params["inputs"].update({s: (seg, [g[s]]) for s in STRUCTURES})
@@ -1612,6 +1745,61 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         Xi = vtk_to_numpy(params["surfaces"]["inflated"].GetPoints().GetData())
         self.assertLess(np.abs(X0.mean(0) - Xi.mean(0)).max(), 1.0)
         self.assertGreater(nodes["table"].GetNumberOfRows(), 5)
+        self.assertNotIn("tumour", json.loads(Path(result["config"]).read_text())["inputs"])
+        # a tumour: same work folder and geometry (not a model input), its frames, centroid and rows
+        tparams = dict(params, inputs=dict(params["inputs"], tumour=(seg, [g["tumour"]])))
+        tparams["surfaces"] = logic.exportSurfaces(tparams)
+        rt = logic.runSync(tparams, timeout_s=120)
+        self.assertTrue(rt.get("ok"), rt.get("message"))
+        self.assertEqual(rt["steps"], [])
+        self.assertEqual(rt["work"], result["work"])
+        self.assertEqual(json.loads(Path(rt["config"]).read_text())["inputs"]["tumour"], "tumour.vtk")
+        tnodes = logic.loadResults(rt)
+        self.assertEqual(tnodes["tumour_sequence"].GetNumberOfDataNodes(), 7)
+        self.assertIsNotNone(tnodes.get("tumour_centroid_proxy"))
+        tnodes["browser"].SetSelectedItemNumber(0)
+        T0 = vtk_to_numpy(tnodes["tumour_proxy"].GetPolyData().GetPoints().GetData())
+        self.assertLess(np.abs(T0.mean(0) - np.array([-95.0, 0.0, -40.0])).max(), 1.0)   # frame 0: where it was, RAS
+        rows = [tnodes["tumour_table"].GetCellText(i, 0) for i in range(tnodes["tumour_table"].GetNumberOfRows())]
+        self.assertEqual(rows, ["Volume [mL]", "Distance to the pleura [mm]", "Distance travelled [mm]"])
+        self.assertEqual(tnodes["tumour_table"].GetNumberOfColumns(), 4)
+        self.assertIsNotNone(tnodes.get("legend"))
+        self.assertTrue(all(slicer.mrmlScene.GetNodeByID(v).IsA("vtkMRMLViewNode")
+                            for v in tnodes["legend"].GetViewNodeIDs()))    # 3D views only
+        main_rows = [tnodes["table"].GetCellText(i, 0) for i in range(tnodes["table"].GetNumberOfRows())]
+        self.assertFalse(any("umour" in r for r in main_rows))       # the tumour has its own section
+        # one folder per run, replaced by the next run; a renamed folder is kept; removing a run leaves nothing
+        sh = slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
+        self.assertEqual(len(lcoutputs.run_folders()), 1)
+        folder = tnodes["folder"]
+        kids = vtk.vtkIdList()
+        sh.GetItemChildren(folder, kids, True)
+        inside = {sh.GetItemDataNode(kids.GetId(i)).GetID() for i in range(kids.GetNumberOfIds())
+                  if sh.GetItemDataNode(kids.GetId(i)) is not None}
+        for key in ("proxy", "table", "inflated", "tumour_proxy", "predicted", "tumour_table"):
+            self.assertIn(tnodes[key].GetID(), inside, key)
+        self.assertEqual(tnodes["browser"].GetName(), sh.GetItemName(folder))   # browser named as the run
+        again = logic.loadResults(rt)                                          # a new run: the first one stays
+        self.assertEqual(len(lcoutputs.run_folders()), 2)
+        self.assertTrue(slicer.mrmlScene.IsNodePresent(tnodes["browser"]))
+        self.assertFalse(tnodes["proxy"].GetDisplayNode().GetVisibility())    # ... hidden
+        self.assertTrue(again["proxy"].GetDisplayNode().GetVisibility())
+        sh.SetItemName(again["folder"], "kept by the user")
+        third = logic.loadResults(rt)
+        self.assertEqual(len(lcoutputs.run_folders()), 3)
+        n_before = slicer.mrmlScene.GetNumberOfNodes()
+        lcoutputs.remove_outputs()                                             # Remove results
+        self.assertEqual(lcoutputs.output_nodes(), [])
+        self.assertFalse(slicer.mrmlScene.IsNodePresent(third["browser"]))
+        self.assertFalse(slicer.mrmlScene.IsNodePresent(tnodes["browser"]))
+        self.assertTrue(slicer.mrmlScene.IsNodePresent(again["browser"]))      # the renamed run stays
+        self.assertLess(slicer.mrmlScene.GetNumberOfNodes(), n_before)
+        # deleting the browser of a run (as deleting its folder in the Data module does) removes the rest
+        fourth = logic.loadResults(rt)
+        slicer.mrmlScene.RemoveNode(fourth["browser"])
+        slicer.app.processEvents()
+        self.assertEqual(lcoutputs.output_nodes(), [])
+        self.assertEqual(lcoutputs.run_folders(), [])
         # p0 given (and E): the collapse % is the result
         p0params = dict(params, collapse_percent=None, **{"physics.collapse.p0_Pa": 330.0, "physics.E_Pa": 800.0})
         r0 = logic.runSync(p0params, timeout_s=120)
@@ -1626,6 +1814,13 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         self.assertTrue(result2.get("ok"))
         self.assertEqual(result2["steps"], [])
         self.assertEqual(result2["work"], result["work"])
+        self.assertEqual(json.loads(Path(result2["config"]).read_text())["geometry"]["target_nodes"], SURFACE_NODES)
+        # more surface nodes: max_faces scaled with them, the geometry rebuilt
+        r960 = logic.runSync(dict(params, **{"geometry.target_nodes": 960}), timeout_s=120)
+        self.assertTrue(r960.get("ok"), r960.get("message"))
+        geo = json.loads(Path(r960["config"]).read_text())["geometry"]
+        self.assertEqual((geo["target_nodes"], geo["max_faces"]), (960, 2000))
+        self.assertEqual(r960["steps"], list(GEOMETRY_STEPS))
         # the temporary folder is deleted when the scene is closed
         slicer.mrmlScene.Clear()
         self.assertFalse(work.exists())
@@ -1682,6 +1877,7 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         node, ids = logic.resolveInput(p, "lungRight")
         self.assertEqual(len(ids), 2)
         self.assertEqual(node.GetAttribute("LungCollapse.Input"), "lungRight")
+        self.assertEqual(p.side, "right")                    # the lung chosen last
         ui.sideRightRadio.checked = True
         self.assertEqual(p.side, "right")
         # collapse % <-> E through the rule; the collapsed lung's % as the default
