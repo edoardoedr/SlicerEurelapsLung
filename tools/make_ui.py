@@ -163,7 +163,7 @@ def SegScene(n, multi, tip):
 
 LUNG_TIP = ("One segment, or several (e.g. the lobes): they are merged into one lung")
 TUMOUR_TIP = ("Optional: a tumour (or any target) inside the lung to collapse; it moves with the lung "
-              "tissue (same stiffness) and is shown in the sequence")
+              "tissue (same stiffness; stiffer in the accurate model) and is shown in the sequence")
 rows = [
     ("CT:", SourceRow("ct", NodeCombo("ctNodeSelector", ["vtkMRMLScalarVolumeNode"],
                                       toolTip="For display, as the reference of the segmentation, and for the limit of compression (lung density and emphysema volume are measured on it)"),
@@ -201,9 +201,10 @@ tumour = Collapsible("tumourCollapsibleButton", "Tumour", VBox(
     Form(("Tumour:", SourceRow("tumour", SegScene("tumour", False, TUMOUR_TIP),
                                Path("tumourPathEdit", FILE_FILTERS, TUMOUR_TIP + ". " + SEG_FILES))),
          margins=0),
-    Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the collapse. It "
-                             "moves with the lung tissue (same stiffness): it does not change the collapse, and it is "
-                             "compressed like the tissue around it. Its results are under Run and outputs."),
+    Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the collapse. In "
+                             "the fast model it moves with the lung tissue (same stiffness): it does not change the "
+                             "collapse, and it is compressed like the tissue around it; in the accurate model it is "
+                             "stiffer (Collapse, Model). Its results are under Run and outputs."),
 ), collapsed=False)
 
 # ------------------------------------------------------------------ Collapse
@@ -258,6 +259,16 @@ collapse = Collapsible("collapseCollapsibleButton", "Collapse", VBox(
               toolTip="No emphysema to consider: only the tissue limits the collapse"),
             HSpacer(), margins=0))),
         (None, Label("tissueNoteLabel", "")),
+    )),
+    GroupBox("modelGroupBox", "Model", Form(
+        ("Model:", Combo("modelComboBox", [], param="model",
+                         toolTip="Fast: the lung's mechanics, calibrated. Accurate: the tumour, airways and vessels "
+                                 "with materials of their own (stiffer), the mesh refined around them: slower")),
+        (None, W("QCheckBox", "followTreesCheckBox", param="followTrees", checked=True,
+                 text="Show the airways and vessels in the collapse",
+                 toolTip="Carry the airways and vessels inside the lung through the collapse (their part in the "
+                         "mediastinum is cut away). Fast model: they move with the lung tissue")),
+        (None, Label("modelNoteLabel", "")),
     )),
     GroupBox("sequenceGroupBox", "Position and sequence", Form(
         ("Position during the collapse:", Combo("positionComboBox", [], param="position")),
@@ -324,7 +335,8 @@ results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
         W("QCheckBox", "showPredictionCheckBox", text="Prediction", checked=True),
         W("QCheckBox", "showTargetCheckBox", text="Real collapsed", checked=True),
         W("QCheckBox", "showHilumCheckBox", text="Hilum and rings", checked=True),
-        W("QCheckBox", "showTumourCheckBox", text="Tumour", checked=True)), collapsed=False),
+        W("QCheckBox", "showTumourCheckBox", text="Tumour", checked=True),
+        W("QCheckBox", "showTreesCheckBox", text="Airways and vessels", checked=True)), collapsed=False),
 ))
 
 root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, tumour, collapse, advanced, results, Spacer()))

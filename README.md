@@ -16,12 +16,16 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
 
    The side, the lung segments (lobes are merged) and the three trees are pre-selected from the segment names. Optionally, add the real collapsed lung, in the same coordinates, to measure the error.
 
-   **Tumour** (its own section, optional): a closed segment inside the lung to collapse, pre-selected from names such as tumour, tumor, tumore, nodule, lesion, followed through the collapse. It moves with the lung tissue (same stiffness: it does not change the collapse, and it is compressed like the tissue around it) and it is not a model input, so adding or changing it reuses the geometry.
+   **Tumour** (its own section, optional): a closed segment inside the lung to collapse, pre-selected from names such as tumour, tumor, tumore, nodule, lesion, followed through the collapse. In the fast model it moves with the lung tissue (same stiffness: it does not change the collapse, and it is compressed like the tissue around it) and it is not a geometry input, so adding or changing it reuses the geometry; in the accurate model it is stiffer (see Model).
 2. **Collapse.** Drive the collapse by one of two quantities; the other one is then a result.
    - **Collapse %:** set it, or take it from the collapsed lung (the default when one is given). E follows it through the calibrated rule, unless unlinked. p0 is shown as the rules' estimate, and the run finds the exact value.
    - **Pressure p0** (e.g. 1600 Pa = 12 mmHg): set p0; E starts at 1200 Pa (fixed in this mode, editable: at a surgical pressure the limit of compression sets the volume, E moves the shape by a few mm). The collapse % is shown as a rough estimate, and the run gives the real one.
 
    **Lung tissue.** Answer **Emphysema: Yes / No**: your reading of the CT, required before *Apply*. The **limit of compression** is always on (part of the calibrated model since eurelaps_lung 0.3.0: the rules were fitted with it): the lung cannot lose more volume than the air that can leave. The run measures the lung density and the emphysema volume (LAA%−950) on the CT and stops the lung above φ = density / 1050 (+ 0.54 × emphysema volume when *Yes*; with *No* the emphysema volume is not used). It also gives a surgical pressure (12 mmHg = 1600 Pa) a physical equilibrium.
+
+   **Model.**
+   - **Fast** (default): the lung's mechanics, as calibrated. *Show the airways and vessels in the collapse* (on by default) carries the three trees through the collapse with the lung: the same segments as for the hilum, their part in the mediastinum cut away by the package (more than 5 mm outside the lung). They move with the lung tissue and change nothing in the collapse.
+   - **Accurate**: the tumour (when given), the airways and the vessels get materials of their own, stiffer than the lung, and the mesh is refined around them (karl01: 50 k tetrahedra instead of 2.8 k, a few minutes per solve on a CPU instead of seconds). The materials are **placeholders** until the literature values (airways 64 kPa, vessels 13 kPa, tumour 6.4 kPa, ν 0.45), and the E rule was calibrated with the fast model: a research option, not validated. Its runs have their own folders (`pred_50_accurate`) and their own mesh, made again when the structures change.
 
    Also set the position during the collapse and the number of frames.
    In *Advanced*: Poisson's ratio, CT position, wall margin, **surface nodes** (the model's resolution: 480 by default, as the calibration; more nodes = finer and slower, and the E rule is not validated there) and the device.
@@ -32,6 +36,7 @@ Module **Lung Collapse**, category *Chest*. Tested on Slicer 5.13 (Apple Silicon
    - The sequence, coloured by displacement or by the error against the collapsed lung, with play and seek.
    - The inflated lung, the real collapsed lung (wireframe), the hilum and its rings.
    - With a tumour: the tumour (green) and its centroid (yellow point) played with the lung, its path (green line) and where it was in the inflated lung (faint green). The lung is then shown half transparent. *Show → Tumour* hides them.
+   - With the airways and vessels followed (or the accurate model): the airways (white), arteries (red) and veins (blue) played with the lung, cut to it; the table gives how far each moved (mean / max) and, in the accurate model, their stiffness. *Show → Airways and vessels* hides them.
    - A results table: volumes, collapse % reached, E, p0, emphysema (your answer), lung density and emphysema volume from the CT, the smallest volume allowed and how much of the lung reached it, solves, time, wall penetration, the errors (ASSD, mean, median, 95th percentile, max).
    - In the **Tumour** section, one table, inflated next to collapsed: the tumour volume (and its change %), the distance from its edge to the pleura (and its change), and the distance travelled by its centroid through the frames. Frame by frame: `out/runs/<run>/sequence/tumour_track.csv` (LPS).
    - A colour bar (legend) of the lung's colouring, titled with what it shows (displacement or error, mm).
@@ -48,7 +53,7 @@ On karl01 (Apple M2, Slicer 5.13 arm64), a whole run with the geometry, 40 % col
 Add the `LungCollapse` folder to *Edit → Application settings → Modules → Additional module paths*, or build the extension. The first *Apply* offers to install:
 
 - **torch**, from the *PyTorch* extension (Extensions Manager). On a Mac, use the **Apple Silicon** build of Slicer. The Intel build gets only torch 2.2.2, and the PyTorch extension then downgrades Slicer's numpy to 1.x.
-- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.4.0` (the pinned tag: tumour tracking, `physics.materials`). Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
+- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@exp/live-surgery-simulation` (on this branch: the package's branch of the same name, version 0.5.0 with the airways and vessels followed and the accurate model; back to a tag once merged). Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
 
 Slicer's VTK is used; no second VTK is installed. The extension checks this.
 
@@ -83,7 +88,7 @@ After new fits, `main_calibrate.py --make-default` rewrites the file, and the pa
 
 - The stiffness comes from the collapse % through a rule calibrated on 13 patients, collapse 23–86 %, supine CT to supine collapse. Outside that range it is an extrapolation, and the module says so.
 - A collapse position other than the CT's (lateral decubitus, prone) is modelled as the patient turned with the lung inflated, then collapsed, as in the operating room (eurelaps_lung 0.3.1): the pleural gradient of the new position is released, the inflated shape is the supine CT's. The rule was not validated in that position.
-- The tumour is passive (the lung's stiffness): its position follows the model's displacement field, which was calibrated on the shape of the lung surface, not on internal points.
+- The tumour, airways and vessels follow the model's displacement field, which was calibrated on the shape of the lung surface, not on internal points. In the fast model they are passive (the lung's stiffness); in the accurate model their materials are placeholders and the model is not calibrated with them.
 - The hilum is taken from the inflated lung. When a ring centre is more than 50 mm from the hilum, a warning is shown: check the rings.
 - The airways, arteries and veins are all required.
 - The limit of compression uses one φ for the whole lung; the trapped share of the emphysematous air (0.54) is a cohort estimate made at the end of a pneumothorax, an upper value for a deflation with suction. The pressure-driven mode with the limit is not validated against surgical CTs.

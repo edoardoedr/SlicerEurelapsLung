@@ -50,6 +50,16 @@ INPUT_COLORS = {"lungLeft": (0.85, 0.55, 0.45), "lungRight": (0.85, 0.55, 0.45),
                 "tumour": (0.1, 0.8, 0.2)}
 LUNG_CLOSING_MM = 1.5   # closing after merging several segments of a lung (fills the fissure gaps)
 GEOMETRY_STEPS = ("geometry", "hilum", "fem_setup")
+# The structures inside the lung the package carries through the collapse (eurelaps_lung >= 0.5.0, inputs.<structure>):
+# the tumour when given, the airways and vessels when followed (the same surfaces as for the hilum: the package cuts
+# them to the lung). Model "accurate": each with a material of its own (stiffer than the lung, the mesh refined around
+# them); the values are the package's placeholders (eurelaps_lung.predict.STRUCTURE_MATERIALS), copied here for the
+# fake backend only.
+INSIDE = ("tumour",) + STRUCTURES
+FALLBACK_STRUCTURE_MATERIALS = {"tumour": {"name": "neo_hookean", "E_Pa": 6400.0, "nu": 0.45},
+                                "airways": {"name": "neo_hookean", "E_Pa": 64000.0, "nu": 0.45},
+                                "arteries": {"name": "neo_hookean", "E_Pa": 13000.0, "nu": 0.45},
+                                "veins": {"name": "neo_hookean", "E_Pa": 13000.0, "nu": 0.45}}
 
 
 # The rules (E from the collapse %, q0 = p0 / E from the collapse %) come from the package: predict.rules(), the
@@ -160,6 +170,15 @@ class CtPosition(enum.Enum):
                 "right_lateral": _("Right lateral")}[self.value]
 
 
+class Model(enum.Enum):
+    FAST = "fast"
+    ACCURATE = "accurate"
+
+    def label(self):
+        return {"fast": _("Fast: the lung's mechanics (calibrated)"),
+                "accurate": _("Accurate: tumour, airways and vessels stiffer (slower)")}[self.value]
+
+
 class Device(enum.Enum):
     CPU = "cpu"
     CUDA = "cuda"
@@ -218,6 +237,10 @@ class LungCollapseParameterNode:
     # and emphysema volume, measured in the run
     emphysema: str = ""
     frames: Annotated[int, WithinRange(0, 60)] = 30
+    # model: fast (the lung's mechanics, as calibrated) or accurate (the structures with materials of their own);
+    # followTrees: the airways and vessels carried through the collapse and shown (always in accurate)
+    model: Model = Model.FAST
+    followTrees: bool = True
     # advanced
     nu: Annotated[float, WithinRange(0.0, 0.49)] = 0.30
     ctPosition: CtPosition = CtPosition.SUPINE
@@ -334,7 +357,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.showConfigButton.clicked.connect(self.onShowConfig)
         ui.colorByComboBox.currentIndexChanged.connect(self.onColorBy)
         for cb in (ui.showCtCheckBox, ui.showInflatedCheckBox, ui.showPredictionCheckBox, ui.showTargetCheckBox,
-                   ui.showHilumCheckBox, ui.showTumourCheckBox):
+                   ui.showHilumCheckBox, ui.showTumourCheckBox, ui.showTreesCheckBox):
             cb.toggled.connect(self.updateVisibility)
 
         self._volumeTimer = qt.QTimer()
@@ -892,6 +915,18 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                    "and slower. The geometry is rebuilt.").format(n=SURFACE_NODES))
         ui.surfaceNodesNoteLabel.styleSheet = "color: gray" if calibrated else "color: #d07000"
 
+        # model: accurate always follows the airways and vessels (they are in its mechanics)
+        accurate = p.model == Model.ACCURATE
+        ui.followTreesCheckBox.enabled = not accurate             # the choice is kept for fast
+        ui.modelNoteLabel.text = (
+            _("The tumour (if given), airways and vessels get materials of their own, stiffer than the lung, and the "
+              "mesh is refined around them: ~20x more elements, a few minutes per solve on a CPU. The materials are "
+              "PLACEHOLDERS until the literature values, and the E rule was calibrated with the fast model.")
+            if accurate else
+            _("The lung's mechanics as calibrated. The tumour and, when followed, the airways and vessels move with "
+              "the lung tissue (same stiffness)."))
+        ui.modelNoteLabel.styleSheet = "color: #d07000" if accurate else "color: gray"
+
         # run
         missing = self.missingInputs()
         ui.inputStatusLabel.text = (_("Missing: ") + ", ".join(missing)) if missing else ""
@@ -927,6 +962,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             "rebuild_geometry": bool(p.rebuildGeometry),
             "physics.emphysema": p.emphysema == "yes",
             "output_dir": p.outputDir or None,
+            "model": p.model.value,
+            "follow_trees": bool(p.followTrees) or p.model == Model.ACCURATE,
         }
         roles = {"inflated": "lung" + p.side.capitalize(), "airways": "airways", "arteries": "arteries",
                  "veins": "veins"}
@@ -1087,6 +1124,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         show(r.get("rings"), ui.showHilumCheckBox.checked)
         for key in ("tumour_proxy", "tumour_centroid_proxy", "tumour_path", "tumour_reference"):
             show(r.get(key), ui.showTumourCheckBox.checked)
+        for tree in lcoutputs.TREES:
+            show(r.get(tree + "_proxy"), ui.showTreesCheckBox.checked)
         for mk in r.get("hilum", []):
             show(mk, ui.showHilumCheckBox.checked)
 
@@ -1352,6 +1391,15 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         if names.get("tumour"):
             cfg["inputs"]["tumour"] = names["tumour"]
         ph = cfg.setdefault("physics", {})
+        accurate = params.get("model") == "accurate"
+        if params.get("follow_trees") or accurate:            # the same surfaces as for the hilum (cut to the lung)
+            for s in STRUCTURES:
+                cfg["inputs"][s] = names[s]
+        if accurate:                                          # each structure given: a material of its own
+            mats = self.structureMaterials()
+            for s in INSIDE:
+                if cfg["inputs"].get(s):
+                    ph.setdefault("materials", {})[s] = dict(mats[s])
         pct = params["collapse_percent"]
         if params.get("physics.collapse.p0_Pa") is not None:          # p0 given: the collapse % is the result
             ph["collapse"] = {"p0_Pa": float(params["physics.collapse.p0_Pa"])}
@@ -1377,9 +1425,21 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         cfg.setdefault("collapse", {})["sequence_frames"] = params["collapse.sequence_frames"]
         return cfg
 
+    def structureMaterials(self):
+        """The materials of the structures in model accurate: the package's placeholders."""
+        if self.use_package():
+            try:
+                from eurelaps_lung import predict
+                return predict.STRUCTURE_MATERIALS
+            except (ImportError, AttributeError):
+                pass
+        return FALLBACK_STRUCTURE_MATERIALS
+
     @staticmethod
     def geometryKeys(cfg):
-        inputs = {k: v for k, v in (cfg.get("inputs") or {}).items() if k not in ("ct", "contralateral", "tumour")}
+        # the structures inside the lung are not the geometry's: the package rebuilds the mesh of model accurate
+        # itself when they change (fem/setup_accurate)
+        inputs = {k: v for k, v in (cfg.get("inputs") or {}).items() if k not in ("ct", "contralateral") + INSIDE}
         return json.dumps(dict({k: cfg.get(k) for k in ("geometry", "hilum", "fem_setup")}, inputs=inputs),
                           sort_keys=True)
 
@@ -1485,6 +1545,8 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         position = params.get("physics.gravity.collapse") or "supine"
         if position != "supine":                              # another position: its own run folder on disk
             run_name += "_" + ("lateral" if position.endswith("lateral") else position)
+        if params.get("model") == "accurate":                 # and the accurate model its own too
+            run_name += "_accurate"
         program, args, env = self.command(work, params, run_name, steps)
         progress = lcprocess.Progress()
         inflated_ml = lcinputs.volume_ml(surfaces["inflated"])
@@ -1496,7 +1558,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
                   "config": str(config_path), "inflated_ml": inflated_ml, "asked": pct,
                   "p0_given": params.get("physics.collapse.p0_Pa"), "name": params["name"],
                   "side": params["side"], "warnings": list(warnings), "inflated_surface": surfaces["inflated"],
-                  "position": params.get("physics.gravity.collapse"),
+                  "position": params.get("physics.gravity.collapse"), "model": params.get("model", "fast"),
                   "steps": steps, "fake": not self.use_package()}
 
         def on_line(line):
@@ -1603,7 +1665,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             what = ""
         side = {"left": "L", "right": "R"}.get(result.get("side"), result.get("side") or "")
         parts = [" ".join(x for x in (result.get("name", "lung"), side) if x), " ".join(x for x in (pos, what) if x),
-                 time.strftime("%H:%M:%S")]
+                 "accurate" if result.get("model") == "accurate" else "", time.strftime("%H:%M:%S")]
         return " · ".join(x for x in parts if x)
 
     def _loadResults(self, result, prefix, colorBy):
@@ -1808,6 +1870,29 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         cfg = json.loads(Path(r0["config"]).read_text())
         self.assertEqual(cfg["physics"]["collapse"], {"p0_Pa": 330.0})
         self.assertAlmostEqual(r0["summary"]["collapse_percent"], collapse_from_q0(330.0 / 800.0), delta=0.1)
+        # the airways and vessels followed (fast): in the config as structures, same geometry, their frames and rows
+        fparams = dict(params, follow_trees=True, model="fast")
+        rf = logic.runSync(fparams, timeout_s=120)
+        self.assertTrue(rf.get("ok"), rf.get("message"))
+        self.assertEqual(rf["steps"], [])                                      # not a geometry input
+        fcfg = json.loads(Path(rf["config"]).read_text())
+        self.assertEqual({s: fcfg["inputs"][s] for s in STRUCTURES}, {s: s + ".vtk" for s in STRUCTURES})
+        self.assertFalse(any(isinstance(fcfg["physics"]["materials"].get(s), dict) for s in INSIDE))
+        fnodes = logic.loadResults(rf)
+        for s in STRUCTURES:
+            self.assertEqual(fnodes[s + "_sequence"].GetNumberOfDataNodes(), 7, s)
+            self.assertIsNotNone(fnodes.get(s + "_proxy"), s)
+        frows = [fnodes["table"].GetCellText(i, 0) for i in range(fnodes["table"].GetNumberOfRows())]
+        self.assertIn("Arteries moved (mean / max)", frows)
+        # model accurate: the structures with the placeholder materials, a run folder of its own
+        ra = logic.runSync(dict(params, follow_trees=False, model="accurate"), timeout_s=120)
+        self.assertTrue(ra.get("ok"), ra.get("message"))
+        acfg = json.loads(Path(ra["config"]).read_text())
+        self.assertTrue(ra["run_name"].endswith("_accurate"))
+        self.assertEqual({s: acfg["physics"]["materials"][s]["E_Pa"] for s in STRUCTURES},
+                         {s: logic.structureMaterials()[s]["E_Pa"] for s in STRUCTURES})
+        self.assertEqual(ra["summary"]["model"], "accurate")
+        self.assertIn("accurate", logic.runTitle(ra))
         # a second run with another collapse %: geometry reused, same temporary folder
         params["collapse_percent"] = 60.0
         result2 = logic.runSync(params, timeout_s=120)

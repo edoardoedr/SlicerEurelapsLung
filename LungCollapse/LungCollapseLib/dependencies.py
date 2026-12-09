@@ -14,8 +14,9 @@ import qt
 import slicer
 
 PACKAGE = "eurelaps_lung"
-PACKAGE_VERSION = "0.4.0"                 # tumour tracking (inputs.tumour), physics.materials
-DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v%s" % PACKAGE_VERSION
+PACKAGE_VERSION = "0.5.0"                 # structures: tumour, airways, vessels followed; model accurate
+# branch exp/live-surgery-simulation: the package's branch until 0.5.0 is merged and tagged (then @v0.5.0)
+DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@exp/live-surgery-simulation"
 SETTING_SPEC = "LungCollapse/PackageSpec"
 
 

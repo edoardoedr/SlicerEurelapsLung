@@ -1,6 +1,7 @@
 """Outputs of a run into the scene (SLICER_EXTENSION.md, section 6.6): the collapse sequence, the final
 model, the collapsed lung, the hilum and its rings, the tumour (when one was given: its frames and centroid in
-the same sequence browser, its path), the results table. Everything is loaded into memory
+the same sequence browser, its path), the airways and vessels (when followed: their frames in the same browser),
+the results table. Everything is loaded into memory
 (nothing stays linked to the files), so the work folder can be deleted afterwards."""
 
 import json
@@ -199,7 +200,7 @@ def on_node_removed(node):
     if _STATE["removing"] or node is None:
         return
     run = node.GetAttribute(RUN)
-    if run and node.GetAttribute(ATTRIBUTE) in ("browser", "sequence", "tumour_sequence"):
+    if run and node.GetAttribute(ATTRIBUTE) in ("browser", "sequence", "tumour_sequence", "tree_sequence"):
         qt.QTimer.singleShot(0, lambda run=run: remove_run(run))
 
 
@@ -279,8 +280,10 @@ def load_run(out_dir, run_name, prefix="LungCollapse", color_by="displacement"):
         nodes.update(sequence=seq, browser=browser, proxy=proxy)
         nodes["_maxima"] = maxima
         nodes.update(_load_tumour_frames(seq_dir, browser, prefix, n))
-        if nodes.get("tumour_proxy") is not None:
-            d.SetOpacity(0.4)                             # see the tumour through the lung
+        for tree in TREES:
+            nodes.update(_load_tree_frames(seq_dir, browser, prefix, tree))
+        if nodes.get("tumour_proxy") is not None or any(nodes.get(t + "_proxy") for t in TREES):
+            d.SetOpacity(0.4)                             # see the tumour, the airways and vessels through the lung
 
     # the tumour: where it started (ghost) and, without a sequence, where it ends
     if (run_dir / "tumour_reference.vtp").is_file():
@@ -294,6 +297,15 @@ def load_run(out_dir, run_name, prefix="LungCollapse", color_by="displacement"):
         m.GetDisplayNode().SetColor(*TUMOUR_COLOR)
         m.GetDisplayNode().SetVisibility2D(True)
         nodes["tumour_proxy"] = m
+
+    # the airways and vessels without a sequence: where they end
+    for tree in TREES:
+        if not frames and (run_dir / (tree + ".vtp")).is_file():
+            m = _load_model(run_dir / (tree + ".vtp"), "%s_%s" % (prefix, tree), "tree")
+            m.GetDisplayNode().SetColor(*TREE_COLORS[tree])
+            m.GetDisplayNode().SetScalarVisibility(False)
+            m.GetDisplayNode().SetVisibility2D(True)
+            nodes[tree + "_proxy"] = m
 
     # final collapsed model
     if (run_dir / "surface.vtp").is_file():
@@ -335,6 +347,38 @@ def load_run(out_dir, run_name, prefix="LungCollapse", color_by="displacement"):
 
 TUMOUR_COLOR = (0.1, 0.8, 0.2)
 CENTROID_COLOR = (1.0, 0.9, 0.0)
+TREES = ("airways", "arteries", "veins")
+TREE_COLORS = {"airways": (0.9, 0.9, 0.9), "arteries": (0.8, 0.2, 0.2), "veins": (0.2, 0.3, 0.85)}
+TREE_LABELS = {"airways": "Airways", "arteries": "Arteries", "veins": "Veins"}
+
+
+def _load_tree_frames(seq_dir, browser, prefix, tree):
+    """A tree's frames (<tree>_###.vtp: cut to the lung by the package) as a sequence synchronised with the
+    lung's. {} without them."""
+    files = sorted(seq_dir.glob(tree + "_[0-9]*.vtp"))
+    if not files:
+        return {}
+    seq = _tag(slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSequenceNode", "%s_%s_sequence" % (prefix, tree)),
+               "tree_sequence")
+    seq.SetIndexName("load")
+    seq.SetIndexUnit("%")
+    seq.SetIndexType(slicer.vtkMRMLSequenceNode.NumericIndex)
+    n = len(files)
+    for i, f in enumerate(files):
+        pd, _space = read_surface_file(str(f), "auto", clean=False)   # SPACE=LPS in the file -> RAS
+        node = slicer.vtkMRMLModelNode()
+        node.SetAndObservePolyData(pd)
+        seq.SetDataNodeAtValue(node, "%.1f" % (100.0 * i / max(n - 1, 1)))
+    browser.AddSynchronizedSequenceNode(seq)
+    slicer.modules.sequences.logic().UpdateProxyNodesFromSequences(browser)
+    proxy = browser.GetProxyNode(seq)
+    proxy.SetName("%s_%s" % (prefix, tree))
+    _tag(proxy, "tree")
+    proxy.CreateDefaultDisplayNodes()
+    proxy.GetDisplayNode().SetColor(*TREE_COLORS[tree])
+    proxy.GetDisplayNode().SetScalarVisibility(False)
+    proxy.GetDisplayNode().SetVisibility2D(True)
+    return {tree + "_sequence": seq, tree + "_proxy": proxy}
 
 
 def _read_track(path):
@@ -507,6 +551,7 @@ def summary_rows(summary, inflated_ml=None, asked=None):
         rows.append(("Volume at the limit", "%.0f" % (100 * comp.get("volume_fraction_active", 0.0)), "% of the lung"))
     if comp.get("density_mean_kg_m3") is not None:
         rows.append(("Mean density, collapsed", "%.0f" % comp["density_mean_kg_m3"], "kg/m3"))
+    rows += structure_rows(summary)
     if summary.get("solves") is not None:
         rows.append(("Solves", "%d" % summary["solves"], "-"))
     if summary.get("elapsed_min") is not None:
@@ -522,6 +567,26 @@ def summary_rows(summary, inflated_ml=None, asked=None):
         rows.append(("Collapse of the real collapsed lung", "%.1f" % (100 * (1 - summary["target_volume_ratio"])), "%"))
     if summary.get("fake"):
         rows.append(("Note", "FAKE run (no FEM): Part 1 interface test", ""))
+    return rows
+
+
+def structure_rows(summary):
+    """The model (fast / accurate), the materials of the structures with one of their own, and how far the
+    airways and vessels moved: [(quantity, value, unit)]."""
+    rows = []
+    if summary.get("model"):
+        rows.append(("Model", "accurate (structures stiffer)" if summary["model"] == "accurate" else
+                     "fast (the lung's mechanics)", ""))
+    for name in ("tumour",) + TREES:
+        st = summary.get(name) or {}
+        m = st.get("material")
+        if isinstance(m, dict) and m.get("E_Pa") is not None:
+            rows.append(("%s: stiffness E" % (TREE_LABELS.get(name) or "Tumour"), "%.0f" % m["E_Pa"], "Pa"))
+    for tree in TREES:
+        c = (summary.get(tree) or {}).get("collapsed") or {}
+        if c.get("displacement_mean_mm") is not None:
+            rows.append(("%s moved (mean / max)" % TREE_LABELS[tree],
+                         "%.1f / %.1f" % (c["displacement_mean_mm"], c["displacement_max_mm"]), "mm"))
     return rows
 
 

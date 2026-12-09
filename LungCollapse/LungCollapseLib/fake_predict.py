@@ -132,6 +132,10 @@ def main(argv=None):
     airways = read_lps(os.path.join(data_dir, inputs["structures"]["airways"]))
     tumour = read_lps(os.path.join(data_dir, inputs["tumour"])) if inputs.get("tumour") else None
     T0 = vtk_to_numpy(tumour.GetPoints().GetData()).astype(float) if tumour is not None else None
+    trees = {t: read_lps(os.path.join(data_dir, inputs[t])) for t in ("airways", "arteries", "veins") if inputs.get(t)}
+    tree_X0 = {t: vtk_to_numpy(pd.GetPoints().GetData()).astype(float) for t, pd in trees.items()}
+    materials = (cfg.get("physics") or {}).get("materials") or {}
+    own = [k for k in ("tumour",) + tuple(trees) if isinstance(materials.get(k), dict) and inputs.get(k)]
     X0 = vtk_to_numpy(lung.GetPoints().GetData()).astype(float)
     V0 = volume(lung)
 
@@ -221,10 +225,11 @@ def main(argv=None):
         target_dist = vtk.vtkImplicitPolyDataDistance()
         target_dist.SetInput(collapsed)
     for d in os.listdir(seq_dir):
-        if d.startswith("frame_") or d.startswith("tumour_"):
+        if d.startswith(("frame_", "tumour_", "airways_", "arteries_", "veins_")):
             os.remove(os.path.join(seq_dir, d))
     dmax = 0.0
     last = None
+    tree_summary = {}
     track, path = [], []
     for i in range(frames + 1):
         lam = i / max(frames, 1)
@@ -260,6 +265,20 @@ def main(argv=None):
             track.append([i, 100 * lam, 100 * s ** 3, 100 * (1 - s ** 3), *c, *(c - c0),
                           float(np.linalg.norm(c - c0)), d, d, *c, travelled, v_t, 100 * (s ** 3 - 1)])
             last_tumour = tp
+        for t, pd0 in trees.items():                      # the trees shrink with the lung (not cut: fake)
+            Xt = H + (tree_X0[t] - H) * s
+            tp = vtk.vtkPolyData()
+            tp.DeepCopy(pd0)
+            tp.GetPoints().SetData(numpy_to_vtk(Xt, deep=True))
+            point_array(tp, "Displacement_mm", Xt - tree_X0[t])
+            write_lps(tp, os.path.join(seq_dir, "%s_%03d.vtp" % (t, i)))
+            if i == frames:
+                write_lps(pd0, os.path.join(run_dir, t + "_reference.vtp"))
+                write_lps(tp, os.path.join(run_dir, t + ".vtp"))
+                d = np.linalg.norm(Xt - tree_X0[t], axis=1)
+                tree_summary[t] = dict(points=int(len(Xt)), cut_triangles=0, collapsed=dict(
+                    displacement_mean_mm=float(d.mean()), displacement_p95_mm=float(np.percentile(d, 95)),
+                    displacement_max_mm=float(d.max())))
         if i % 5 == 0 or i == frames:
             log.info("frame %3d/%d  load %5.1f%%  (%.0f s)", i, frames, 100 * lam, time.time() - t_start)
         time.sleep(args.delay / 3)
@@ -308,8 +327,13 @@ def main(argv=None):
                    volume_ratio=ratio, collapse_percent=pct, solves=3, failed_solves=0,
                    elapsed_min=(time.time() - t_start) / 60.0, wall=True, wall_max_penetration_mm=0.8,
                    fake=True)
+    summary["model"] = "accurate" if own else "fast"
     if tumour_summary is not None:
         summary["tumour"] = tumour_summary
+    for t, st in tree_summary.items():
+        summary[t] = dict(st, material=materials.get(t, "parenchyma"))
+    if tumour_summary is not None:
+        summary["tumour"]["material"] = materials.get("tumour", "parenchyma")
     if collapsed is not None:
         err = distances(target_dist, vtk_to_numpy(last.GetPoints().GetData()))
         summary.update(assd_mm=float(err.mean()), mean_err_mm=float(err.mean()),
