@@ -180,7 +180,8 @@ class Model(enum.Enum):
 
 
 class Device(enum.Enum):
-    # the order is the combo's: Auto first (the default), then the explicit choices
+    # the order is the combo's. The default is CPU: in Slicer on an M3 Pro (2026-12-10) Metal gave no gain on the fast
+    # model (~4 s either way) and made the accurate one 3x slower (float32: the first solve failed to converge)
     AUTO = "auto"
     CPU = "cpu"
     CUDA = "cuda"
@@ -252,7 +253,7 @@ class LungCollapseParameterNode:
     ctPosition: CtPosition = CtPosition.SUPINE
     wallMargin: Annotated[float, WithinRange(0.0, 30.0)] = 5.0
     surfaceNodes: Annotated[int, WithinRange(SURFACE_NODES_MIN, SURFACE_NODES_MAX)] = SURFACE_NODES
-    device: Device = Device.AUTO
+    device: Device = Device.CPU                          # CPU float64: fastest for these sizes (Metal: results 2026-12-10)
     rebuildGeometry: bool = False
     # run
     outputDir: str = ""
@@ -742,7 +743,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             if item is not None:
                 item.setEnabled(have[dev])
         if self._parameterNode is not None and not have[self._parameterNode.device]:
-            self._parameterNode.device = Device.AUTO
+            self._parameterNode.device = Device.CPU
 
     def onOutputDirChanged(self, path):
         if self._parameterNode is not None and not self._updating:

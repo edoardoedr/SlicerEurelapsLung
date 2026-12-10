@@ -219,7 +219,7 @@ One scripted module, **Lung Collapse**, category "Chest" (or "Simulation"). Four
 | CT position | `physics.gravity.reference` | supine |
 | Wall margin (mm) | `fem_setup.wall.tol_mm` | 5 |
 | Surface nodes (200–3000) | `geometry.target_nodes`, with `geometry.max_faces` scaled by the same factor (1000 at 480); a change rebuilds the geometry (geometry hash). A note in orange when it is not the calibration's 480 | 480 |
-| Device: Auto / CPU / CUDA / Metal (each enabled only where torch has it: `torch.cuda.is_available()`, `torch.backends.mps.is_available()`) | `solver.device` (Auto = null: the package's standard, cuda > mps float32 > cpu) and `linear_solver` null (the machine's standard) | Auto (since 2026-12-10; CPU before) |
+| Device: Auto / CPU / CUDA / Metal (each enabled only where torch has it: `torch.cuda.is_available()`, `torch.backends.mps.is_available()`) | `solver.device` (Auto = null: the package's standard, cuda > mps float32 > cpu) and `linear_solver` null (the machine's standard) | CPU (Auto and Metal by hand: no gain on the fast model, accurate 3x slower in float32, M3 Pro 2026-12-10) |
 | (moved to the main panel, *Run and outputs*) | | |
 | Rebuild geometry | `--steps geometry hilum fem_setup` | off |
 
@@ -288,7 +288,7 @@ Not exposed: the other keys of the config (the other surface remesh keys, mesh s
 
 ### 10.1 Device and precision on the Mac: CPU float64
 
-> **Superseded on 2026-12-10** (eurelaps_lung main: the platform standard, `fem/solvers/device.py`): the torch core now runs on mps with a float32 assembly (Newton, the wall, the barrier and SuperLU stay float64 on the host), measured by Edoardo (lung_collapse analysis/results.md 7j: karl04 on an M2, mps float32 within 1.2e-5 mm of cpu float64, about 1.5x faster with SuperLU symmetric, most of it from the solver; not reproducible run to run at ~1e-5 mm). The extension's default device is Auto; CPU stays for bit-reproducible runs. The text below is the reasoning of before.
+> **Superseded on 2026-12-10** (eurelaps_lung main: the platform standard, `fem/solvers/device.py`): the torch core now runs on mps with a float32 assembly (Newton, the wall, the barrier and SuperLU stay float64 on the host), measured by Edoardo (lung_collapse analysis/results.md 7j: karl04 on an M2, mps float32 within 1.2e-5 mm of cpu float64, about 1.5x faster with SuperLU symmetric, most of it from the solver; not reproducible run to run at ~1e-5 mm). The extension offers Auto and Metal, but its default stays CPU: in Slicer on an M3 Pro (2026-12-10) the fast model took ~4 s of solving either way, and the accurate one 1024 s on Metal against 350 s on the CPU (the first solve did not converge in float32 with the stiffness contrast of the structures, 8 minutes lost). The text below is the reasoning of before.
 
 - **MPS has no float64**, and torch has no sparse direct solver on MPS (nor on the CPU: the LU is outside torch, 10.2). `TorchSolver` refuses `mps`.
 - **float32 would probably not lose accuracy where it matters, but it has not been measured:**
