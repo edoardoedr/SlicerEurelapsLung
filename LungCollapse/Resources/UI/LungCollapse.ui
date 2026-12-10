@@ -1911,7 +1911,7 @@
       <item row="5" column="1">
        <widget class="QComboBox" name="deviceComboBox">
         <property name="toolTip">
-         <string/>
+         <string>Where the mechanics is computed. Auto: Metal (the Apple GPU, float32) on a Mac, CUDA with an NVIDIA GPU, else the CPU. CPU (float64) gives the same result at every run; Metal differs by ~1e-5 mm from run to run (float32).</string>
         </property>
         <property name="SlicerParameterName" stdset="0">
          <string>device</string>

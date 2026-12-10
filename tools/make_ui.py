@@ -293,7 +293,10 @@ advanced = Collapsible("advancedCollapsibleButton", "Advanced", Form(
                               toolTip="Nodes of the lung surface after the remesh (geometry.target_nodes): the "
                                       "resolution of the model. 480 = the calibration's"), HSpacer())),
     (None, Label("surfaceNodesNoteLabel", "")),
-    ("Device:", Combo("deviceComboBox", [], param="device")),
+    ("Device:", Combo("deviceComboBox", [], param="device",
+                      toolTip="Where the mechanics is computed. Auto: Metal (the Apple GPU, float32) on a Mac, CUDA "
+                              "with an NVIDIA GPU, else the CPU. CPU (float64) gives the same result at every run; "
+                              "Metal differs by ~1e-5 mm from run to run (float32).")),
     (None, W("QCheckBox", "rebuildGeometryCheckBox", param="rebuildGeometry",
              text="Rebuild the geometry (surface, hilum, mesh)")),
     (None, HBox(W("QPushButton", "showConfigButton", text="Show config", toolTip="Open the config used"),

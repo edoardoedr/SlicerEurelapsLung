@@ -180,11 +180,17 @@ class Model(enum.Enum):
 
 
 class Device(enum.Enum):
+    # the order is the combo's: Auto first (the default), then the explicit choices
+    AUTO = "auto"
     CPU = "cpu"
     CUDA = "cuda"
+    MPS = "mps"
 
     def label(self):
-        return {"cpu": _("CPU"), "cuda": _("CUDA")}[self.value]
+        return {"auto": _("Auto: the fastest here (Metal on a Mac, CUDA with an NVIDIA GPU, else CPU)"),
+                "cpu": _("CPU (float64: the same result at every run)"),
+                "cuda": _("CUDA (NVIDIA GPU)"),
+                "mps": _("Metal (Apple GPU, float32)")}[self.value]
 
 
 @parameterNodeWrapper
@@ -246,7 +252,7 @@ class LungCollapseParameterNode:
     ctPosition: CtPosition = CtPosition.SUPINE
     wallMargin: Annotated[float, WithinRange(0.0, 30.0)] = 5.0
     surfaceNodes: Annotated[int, WithinRange(SURFACE_NODES_MIN, SURFACE_NODES_MAX)] = SURFACE_NODES
-    device: Device = Device.CPU
+    device: Device = Device.AUTO
     rebuildGeometry: bool = False
     # run
     outputDir: str = ""
@@ -721,19 +727,22 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         if collapsed or self._deviceChecked:
             return
         self._deviceChecked = True
-        cuda = False
+        have = {Device.AUTO: True, Device.CPU: True, Device.CUDA: False, Device.MPS: False}
         try:
             if importlib.util.find_spec("torch") is not None:
                 import torch
-                cuda = bool(torch.cuda.is_available())
+                have[Device.CUDA] = bool(torch.cuda.is_available())
+                mps = getattr(torch.backends, "mps", None)
+                have[Device.MPS] = bool(mps is not None and mps.is_available())
         except Exception:
-            cuda = False
+            pass
         model = self.ui.deviceComboBox.model()
-        item = model.item(1) if hasattr(model, "item") else None
-        if item is not None:
-            item.setEnabled(cuda)
-        if not cuda and self._parameterNode is not None and self._parameterNode.device == Device.CUDA:
-            self._parameterNode.device = Device.CPU
+        for i, dev in enumerate(Device):
+            item = model.item(i) if hasattr(model, "item") else None
+            if item is not None:
+                item.setEnabled(have[dev])
+        if self._parameterNode is not None and not have[self._parameterNode.device]:
+            self._parameterNode.device = Device.AUTO
 
     def onOutputDirChanged(self, path):
         if self._parameterNode is not None and not self._updating:
@@ -1419,9 +1428,11 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             geo["target_nodes"] = int(n)
             geo["max_faces"] = int(round(base_faces * int(n) / base_n))
         solver = cfg.setdefault("solver", {})
-        solver["device"] = params["solver.device"]
-        if params["solver.device"] == "cuda":
-            solver["linear_solver"] = None
+        device = params["solver.device"]
+        # auto = the package's standard (eurelaps_lung fem/solvers/device.py: cuda > mps (float32) > cpu, and the
+        # linear solver of that machine); an explicit device keeps its standard linear solver too
+        solver["device"] = None if device == "auto" else device
+        solver["linear_solver"] = None
         cfg.setdefault("collapse", {})["sequence_frames"] = params["collapse.sequence_frames"]
         return cfg
 
