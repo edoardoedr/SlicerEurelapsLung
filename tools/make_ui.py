@@ -122,6 +122,11 @@ def Combo(name, items, param=None, toolTip=""):
             % (name, prop("toolTip", toolTip), prop("SlicerParameterName", param, stdset=False) if param else "", its))
 
 
+def Info(name, tip="Show / hide the notes of this section"):
+    """A small checkable (i) button: shows the section's notes (hidden by default; warnings stay visible)."""
+    return W("QToolButton", name, text="ⓘ", checkable=True, autoRaise=True, toolTip=tip)
+
+
 def Collapsible(name, text, layout, collapsed=False):
     return W("ctkCollapsibleButton", name, layout=layout, text=text, collapsed=collapsed)
 
@@ -165,19 +170,26 @@ LUNG_TIP = ("One segment, or several (e.g. the lobes): they are merged into one 
 TUMOUR_TIP = ("Optional: a tumour (or any target) inside the lung to collapse; it moves with the lung "
               "tissue (same stiffness; stiffer in the accurate model) and is shown in the sequence")
 rows = [
+    ("Lung to collapse:", W("QWidget", "sideWidget", layout=HBox(
+        W("QRadioButton", "sideLeftRadio", text="Left", checked=True),
+        W("QRadioButton", "sideRightRadio", text="Right"), HSpacer(), Label("sideNoteLabel", "", wrap=False),
+        Info("inputsInfoButton"), margins=0))),
     ("CT:", SourceRow("ct", NodeCombo("ctNodeSelector", ["vtkMRMLScalarVolumeNode"],
                                       toolTip="For display, as the reference of the segmentation, and for the limit of compression (lung density and emphysema volume are measured on it)"),
                       Path("ctPathEdit", FILE_FILTERS, "Optional CT image (.nrrd, .nii, .nii.gz, ...)"))),
-    ("Left lung:", SourceRow("lungLeft", SegScene("lungLeft", True, LUNG_TIP), MultiFiles("lungLeft", LUNG_TIP))),
-    ("Right lung:", SourceRow("lungRight", SegScene("lungRight", True, LUNG_TIP), MultiFiles("lungRight", LUNG_TIP))),
+    # only the lung to collapse is shown; the other one only to compare (its emphysema, on a pneumothorax CT)
+    (("Left lung:", "lungLeftLabel"), SourceRow("lungLeft", SegScene("lungLeft", True, LUNG_TIP), MultiFiles("lungLeft", LUNG_TIP))),
+    (("Right lung:", "lungRightLabel"), SourceRow("lungRight", SegScene("lungRight", True, LUNG_TIP), MultiFiles("lungRight", LUNG_TIP))),
     ("Airways:", SourceRow("airways", SegScene("airways", False, ""), Path("airwaysPathEdit", FILE_FILTERS, SEG_FILES))),
     ("Arteries:", SourceRow("arteries", SegScene("arteries", False, ""),
                             Path("arteriesPathEdit", FILE_FILTERS, SEG_FILES))),
     ("Veins:", SourceRow("veins", SegScene("veins", False, ""), Path("veinsPathEdit", FILE_FILTERS, SEG_FILES))),
-    ("Lung to collapse:", W("QWidget", "sideWidget", layout=HBox(
-        W("QRadioButton", "sideLeftRadio", text="Left", checked=True),
-        W("QRadioButton", "sideRightRadio", text="Right"), HSpacer(), Label("sideNoteLabel", "", wrap=False),
-        margins=0))),
+    ("Tumour (optional):", SourceRow("tumour", SegScene("tumour", False, TUMOUR_TIP),
+                                     Path("tumourPathEdit", FILE_FILTERS, TUMOUR_TIP + ". " + SEG_FILES))),
+    (None, Label("tumourNoteLabel", "A tumour inside the lung to collapse, followed through the collapse. In the fast "
+                                    "model it moves with the lung tissue (same stiffness): it does not change the "
+                                    "collapse, and it is compressed like the tissue around it; in the accurate model "
+                                    "it is stiffer (Collapse, Model). Its results are under Run and outputs.")),
     ("Inflated volume:", Label("inflatedVolumeLabel", "-")),
     (None, W("QCheckBox", "compareCheckBox", text="Compare with a collapsed lung (validation)",
              param="compareCollapsed",
@@ -188,24 +200,14 @@ rows = [
      SourceRow("collapsed", SegScene("collapsed", True, "The collapsed lung (several segments are merged)"),
                MultiFiles("collapsed", "The collapsed lung (several files are merged)"))),
     (None, Label("compareNoteLabel", "Same coordinates as the inflated lung (same scan, or registered "
-                                     "beforehand in Slicer): the extension does not register CTs.")),
+                                     "beforehand in Slicer): the extension does not register CTs. The other lung, "
+                                     "if given, is where the emphysema is measured.")),
 ]
 inputs = Collapsible("inputsCollapsibleButton", "Inputs", VBox(
     Form(*rows, margins=0),
     W("QCheckBox", "removeLoadedCheckBox", text="Remove the inputs loaded from files after the run",
       toolTip="Remove from the scene the files loaded by this module once the run is done"),
     Label("inputStatusLabel", "")))
-
-# ------------------------------------------------------------------ Tumour
-tumour = Collapsible("tumourCollapsibleButton", "Tumour", VBox(
-    Form(("Tumour:", SourceRow("tumour", SegScene("tumour", False, TUMOUR_TIP),
-                               Path("tumourPathEdit", FILE_FILTERS, TUMOUR_TIP + ". " + SEG_FILES))),
-         margins=0),
-    Label("tumourNoteLabel", "Optional: a tumour inside the lung to collapse, followed through the collapse. In "
-                             "the fast model it moves with the lung tissue (same stiffness): it does not change the "
-                             "collapse, and it is compressed like the tissue around it; in the accurate model it is "
-                             "stiffer (Collapse, Model). Its results are under Run and outputs."),
-), collapsed=False)
 
 # ------------------------------------------------------------------ Collapse
 def GroupBox(name, title, layout):
@@ -222,9 +224,9 @@ collapse = Collapsible("collapseCollapsibleButton", "Collapse", VBox(
     GroupBox("collapseGroupBox", "Collapse", VBox(
         W("QWidget", "percentRowsWidget", layout=Form(
             (("Collapse:", "collapsePercentLabel"),
-             W("ctkSliderWidget", "collapsePercentSlider", param="collapsePercent", minimum=0.0, maximum=95.0,
-               singleStep=1.0, pageStep=5.0, decimals=1, value=50.0, suffix=" %",
-               toolTip="100 x (1 - V collapsed / V inflated)")),
+             HBox(W("ctkSliderWidget", "collapsePercentSlider", param="collapsePercent", minimum=0.0, maximum=95.0,
+                    singleStep=1.0, pageStep=5.0, decimals=1, value=50.0, suffix=" %",
+                    toolTip="100 x (1 - V collapsed / V inflated)"), Info("collapseInfoButton"))),
             (("Collapsed volume:", "collapseVolumeLabel"),
              HBox(W("QDoubleSpinBox", "collapseVolumeSpinBox", decimals=0, maximum=10000.0, suffix=" mL", enabled=False,
                     toolTip="The same as a volume, once the inflated volume is known"),
@@ -244,7 +246,7 @@ collapse = Collapsible("collapseCollapsibleButton", "Collapse", VBox(
                               W("QCheckBox", "linkECheckBox", param="linkE", checked=True,
                                 text="from the collapse % (calibrated rule)",
                                 toolTip="E follows the collapse % (and back): log10 E = a + b x collapse %"),
-                              HSpacer())),
+                              HSpacer(), Info("forcesInfoButton"))),
         ("Pressure p0:", HBox(W("QDoubleSpinBox", "p0SpinBox", param="p0Value", decimals=0, minimum=1.0,
                                 maximum=50000.0, singleStep=10.0, value=330.0, suffix=" Pa",
                                 toolTip="Pressure released at the collapse (p0 = q0 E)"),
@@ -257,13 +259,14 @@ collapse = Collapsible("collapseCollapsibleButton", "Collapse", VBox(
               toolTip="The CT shows emphysema: its trapped air limits the collapse (volume measured on the CT)"),
             W("QRadioButton", "emphysemaNoRadio", text="No",
               toolTip="No emphysema to consider: only the tissue limits the collapse"),
-            HSpacer(), margins=0))),
+            HSpacer(), Info("tissueInfoButton"), margins=0))),
         (None, Label("tissueNoteLabel", "")),
     )),
     GroupBox("modelGroupBox", "Model", Form(
-        ("Model:", Combo("modelComboBox", [], param="model",
-                         toolTip="Fast: the lung's mechanics, calibrated. Accurate: the tumour, airways and vessels "
-                                 "with materials of their own (stiffer), the mesh refined around them: slower")),
+        ("Model:", HBox(Combo("modelComboBox", [], param="model",
+                              toolTip="Fast: the lung's mechanics, calibrated. Accurate: the tumour, airways and vessels "
+                                      "with materials of their own (stiffer), the mesh refined around them: slower"),
+                        Info("modelInfoButton"))),
         (None, W("QCheckBox", "followTreesCheckBox", param="followTrees", checked=True,
                  text="Show the airways and vessels in the collapse",
                  toolTip="Carry the airways and vessels inside the lung through the collapse (their part in the "
@@ -271,7 +274,8 @@ collapse = Collapsible("collapseCollapsibleButton", "Collapse", VBox(
         (None, Label("modelNoteLabel", "")),
     )),
     GroupBox("sequenceGroupBox", "Position and sequence", Form(
-        ("Position during the collapse:", Combo("positionComboBox", [], param="position")),
+        ("Position during the collapse:", HBox(Combo("positionComboBox", [], param="position"),
+                                               Info("sequenceInfoButton"))),
         (None, Label("positionNoteLabel", "")),
         ("Sequence:", HBox(W("QSpinBox", "framesSpinBox", param="frames", minimum=0, maximum=60, value=30,
                              suffix=" frames", toolTip="Frames of the collapse sequence (0 = only the final shape)"),
@@ -312,11 +316,9 @@ results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
                    "Files on disk are not touched. A folder renamed in the Data module is kept")),
     W("QProgressBar", "progressBar", value=0, visible=False),
     Label("stageLabel", ""),
-    Label("warningsLabel", ""),
     Form(("Output folder:", Path("outputDirPathLineEdit", DIR_FILTERS,
-                                 "Keeps every file of the run. Empty = temporary folder")),
-         (None, Label("outputNoteLabel", "Empty = temporary folder, deleted when the scene is closed.")),
-         (None, Label("outputWhereLabel", "")),
+                                 "Keeps every file of the run. Empty = a temporary folder, deleted when the scene "
+                                 "is closed (Save outputs... copies it)")),
          margins=0),
     HBox(W("QPushButton", "saveOutputsButton", text="Save outputs...", enabled=False,
            toolTip="Copy the temporary work folder to a folder of your choice"), HSpacer()),
@@ -342,7 +344,7 @@ results = Collapsible("outputsCollapsibleButton", "Run and outputs", VBox(
         W("QCheckBox", "showTreesCheckBox", text="Airways and vessels", checked=True)), collapsed=False),
 ))
 
-root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, tumour, collapse, advanced, results, Spacer()))
+root = W("qMRMLWidget", "LungCollapse", layout=VBox(inputs, collapse, advanced, results, Spacer()))
 
 CUSTOM = [("qMRMLWidget", "QWidget", "qMRMLWidget.h", 1), ("ctkCollapsibleButton", "QWidget", "ctkCollapsibleButton.h", 1),
           ("ctkCollapsibleGroupBox", "QGroupBox", "ctkCollapsibleGroupBox.h", 1),

@@ -40,6 +40,15 @@ SURFACE_NODES, SURFACE_NODES_MIN, SURFACE_NODES_MAX = 480, 200, 3000
 STRUCTURES = lcinputs.STRUCTURES
 LUNGS = ("lungLeft", "lungRight")
 LUNG_SIDE = {"lungLeft": "left", "lungRight": "right"}
+# the notes of each section, shown by its (i) button (hidden by default); a note in the warning colour (#d07000)
+# stays visible, except the model's (its warning is the combo's own text)
+INFO_NOTES = {"inputsInfoButton": ("sideNoteLabel", "tumourNoteLabel", "compareNoteLabel"),
+              "collapseInfoButton": ("collapseRangeLabel",),
+              "forcesInfoButton": ("estimateLabel",),
+              "tissueInfoButton": ("tissueNoteLabel",),
+              "modelInfoButton": ("modelNoteLabel",),
+              "sequenceInfoButton": ("positionNoteLabel", "framesNoteLabel")}
+INFO_NEVER_WARN = ("modelNoteLabel",)
 SEG_INPUTS = LUNGS + STRUCTURES + ("collapsed", "tumour")   # segmentation inputs (scene: segments; file: files)
 OPTIONAL_INPUTS = ("tumour",)                           # used when given, never required
 MULTI_INPUTS = LUNGS + ("collapsed",)                   # several segments / files, merged
@@ -354,6 +363,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.emphysemaYesRadio.toggled.connect(lambda on: self.onEmphysemaChanged("yes", on))
         ui.emphysemaNoRadio.toggled.connect(lambda on: self.onEmphysemaChanged("no", on))
         ui.sideRightRadio.toggled.connect(self.onSideChanged)
+        for b in INFO_NOTES:
+            getattr(ui, b).toggled.connect(lambda *args: self.updateNotes())
         ui.collapseVolumeSpinBox.valueChanged.connect(self.onCollapseVolumeChanged)
         ui.outputDirPathLineEdit.currentPathChanged.connect(self.onOutputDirChanged)
         ui.advancedCollapsibleButton.contentsCollapsed.connect(self.onAdvancedToggled)
@@ -399,7 +410,6 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         self.ui.sequenceWidget.setVisible(False)
         self.ui.resultsTableView.setVisible(False)
         self.ui.lungParametersLabel.setVisible(False)
-        self.ui.outputWhereLabel.text = ""
         self.showTumourTables(None)
         self.ui.saveOutputsButton.enabled = False
         if self.parent.isEntered:
@@ -538,7 +548,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self._setSide(g["side"], _("(from the collapsed lung's name)"))
         elif row in LUNGS and self.logic.inputAvailable(p, row):
             self._setSide(LUNG_SIDE[row], _("(the lung chosen last)"))
-        elif g["side"]:
+        elif g["side"] and not self.logic.inputAvailable(p, "lung" + p.side.capitalize()):
+            # a guess only while the chosen side has no lung yet (the side is the user's choice first)
             self._setSide(g["side"], _("(the only lung given)") if g["side_from"] == "only" else
                           _("(from the segment names)"))
         self.inputsChanged()
@@ -892,15 +903,17 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             return
         running = self.logic.running()
 
-        # side: only the lungs given
-        left, right = (self.logic.inputAvailable(p, n) for n in LUNGS)
-        ui.sideLeftRadio.enabled = left or not right
-        ui.sideRightRadio.enabled = right or not left
-        if left != right and p.side != ("left" if left else "right"):     # one lung only: that one
-            self._setSide("left" if left else "right", _("(the only lung given)"))
+        # side: the user's choice (guessed from the inputs' names); only that lung's row, the other one only to
+        # compare (its emphysema is measured on a pneumothorax CT)
+        for n, side in LUNG_SIDE.items():
+            mine = p.side == side
+            getattr(ui, n + "Row").setVisible(mine or p.compareCollapsed)
+            label = getattr(ui, n + "Label")
+            label.setVisible(mine or p.compareCollapsed)
+            label.text = (_("Lung ({side}):") if mine else _("Other lung ({side}, optional):")).format(
+                side=_("left") if side == "left" else _("right"))
         ui.collapsedRow.setVisible(p.compareCollapsed)
         ui.collapsedLabel.setVisible(p.compareCollapsed)
-        ui.compareNoteLabel.setVisible(p.compareCollapsed)
         anyFile = any(self.source(n) == "file" for n in ("ct",) + SEG_INPUTS)
         ui.removeLoadedCheckBox.setVisible(anyFile)
         compare = p.compareCollapsed and self.logic.inputAvailable(p, "collapsed")
@@ -948,9 +961,24 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                                         and self._results is not None and self._results.get("is_temp", False))
         ui.showConfigButton.enabled = self._lastConfig is not None and os.path.isfile(self._lastConfig)
         ui.removeResultsButton.enabled = not running and bool(lcoutputs.run_folders() or lcoutputs.output_nodes())
-        for w in (ui.inputsCollapsibleButton, ui.tumourCollapsibleButton, ui.collapseCollapsibleButton,
+        for w in (ui.inputsCollapsibleButton, ui.collapseCollapsibleButton,
                   ui.advancedCollapsibleButton, ui.outputDirPathLineEdit):
             w.enabled = not running
+        self.updateNotes()
+
+    def updateNotes(self):
+        """Each note: shown when its section's (i) is on, or when it is a warning; never when empty (or, the
+        comparison's, without a collapsed lung)."""
+        ui, p = self.ui, self._parameterNode
+        for b, labels in INFO_NOTES.items():
+            on = getattr(ui, b).checked
+            for name in labels:
+                label = getattr(ui, name)
+                warn = "d07000" in (label.styleSheet or "") and name not in INFO_NEVER_WARN
+                show = bool(label.text) and (on or warn)
+                if name == "compareNoteLabel":
+                    show = show and p is not None and p.compareCollapsed
+                label.setVisible(show)
 
     # ------------------------------------------------------------------ run
     def collectParams(self):
@@ -1008,7 +1036,6 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         with slicer.util.tryWithErrorDisplay(_("Failed to start the prediction."), waitCursor=True):
             params = self.collectParams()
             ui.logTextEdit.clear()
-            ui.warningsLabel.text = ""
             ui.stageLabel.text = _("Converting the segments to surfaces...")
             slicer.app.processEvents()
             params["surfaces"] = self.logic.exportSurfaces(params)
@@ -1027,10 +1054,8 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         line = info.get("line")
         if line is not None:
             ui.logTextEdit.appendPlainText(line)
-        if info.get("warning"):
+        if info.get("warning"):                               # the line is in the log; counted for Done
             self._warnings.append(info["warning"])
-            ui.warningsLabel.text = "\n".join("⚠ " + w for w in self._warnings[-6:])
-            ui.warningsLabel.styleSheet = "color: #d07000"
         if info.get("percent") is not None:
             ui.progressBar.value = int(info["percent"])
         if info.get("stage"):
@@ -1057,10 +1082,9 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self._results["collapse_percent"] = result.get("summary", {}).get("collapse_percent")
             self._results["compression"] = result.get("summary", {}).get("compression")
             self._results["tumour"] = result.get("summary", {}).get("tumour")
-            ui.stageLabel.text = _("Done in {t:.0f} s.").format(t=result.get("seconds", 0))
-            ui.outputWhereLabel.text = (_("Last run: temporary folder (Save outputs... to keep it).")
-                                        if result.get("is_temp") else
-                                        _("Last run saved in: {where}").format(where=str(result.get("work"))))
+            n_warn = len(getattr(self, "_warnings", []))
+            ui.stageLabel.text = _("Done in {t:.0f} s.").format(t=result.get("seconds", 0)) + (
+                " " + _("{n} warning(s): see the Log.").format(n=n_warn) if n_warn else "")
             self.showResults()
             p = self._parameterNode
             for n in SEG_INPUTS:                          # the 3D view shows the results; 2D keeps the inputs
@@ -1150,7 +1174,6 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self.ui.resultsTableView.setMRMLTableNode(None)
             self.ui.resultsTableView.setVisible(False)
             self.ui.lungParametersLabel.setVisible(False)
-            self.ui.outputWhereLabel.text = ""
             self.showTumourTables(None)
         self.updateGui()
 
