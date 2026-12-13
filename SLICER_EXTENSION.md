@@ -425,3 +425,10 @@ The cohort was recalibrated with the limit of compression (onset 0.03) and the h
 - What the extension does for *Accurate*: `buildConfig` writes the model's keys into `config.json` (the three trees' material `E_ratio` 100, `fem_setup.structures.representation: "fraction"`, `fem_setup.mesh_size_mm` 3.5), so that every process that loads it sees the model; the command passes `--model fraction` (the package then takes that model's rule file). The rule helpers (`E_from_collapse`, `q0_from_collapse`, ...) and the E with p0 (`pressure_E()`) follow the combo (`set_model`, from `updateGui`).
 - Fast and Accurate share `fem/setup/` at two mesh sizes: switching rebuilds fem_setup only (`run_predict.py` checks `predict.mesh_mismatch` and runs it in the geometry child process, not in the torch one); the geometry and the hilum are reused (`geometryKeys` leaves out the model's mesh keys).
 - `dependencies.PACKAGE_VERSION` 0.6.0, `DEFAULT_SPEC` the tag `v0.6.0`.
+
+## 16. Apple Accelerate on a Mac (eurelaps_lung 0.6.1, 2026-12-13)
+
+- The package's platform standard (`fem/solvers/device.py`) now puts Apple Accelerate's sparse LU (`linear_solver` "accelerate", macOS ≥ 15.5, a small dylib shipped with the package, arm64 + x86_64) first on the host. The extension leaves `solver.linear_solver` null and the device on auto, so on a Mac it gets Metal (float32 assembly) + Accelerate with no change here.
+- Measured (lung_collapse analysis/results.md 7p): one factorisation of karl04's 3.5 mm tangent (the accurate model, 96 k dofs) 1.9 s instead of 137 s; a whole solve on karl01 3.5 mm 29 s on Metal float32 (43 s cpu float64), the surface within 1.4e-4 mm of the float64 one.
+- `dependencies.PACKAGE_VERSION` 0.6.1, `DEFAULT_SPEC` the tag `v0.6.1`: an installed 0.6.0 is offered the upgrade.
+- To do: one complete accurate run in Slicer on a Mac.
