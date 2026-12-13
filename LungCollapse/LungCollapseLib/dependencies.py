@@ -14,9 +14,8 @@ import qt
 import slicer
 
 PACKAGE = "eurelaps_lung"
-PACKAGE_VERSION = "0.5.0"                 # structures: tumour, airways, vessels followed; model accurate
-# branch exp/live-surgery-simulation: the package's branch until 0.5.0 is merged and tagged (then @v0.5.0)
-DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@exp/live-surgery-simulation"
+PACKAGE_VERSION = "0.6.0"                 # one model per calibration: fast, and accurate = the trees as a volume fraction
+DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.6.0"
 SETTING_SPEC = "LungCollapse/PackageSpec"
 
 

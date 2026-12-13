@@ -105,6 +105,7 @@ def main(argv=None):
     ap.add_argument("--set", nargs="+", default=[])
     ap.add_argument("--p0", type=float)          # the pressure is also in the config (physics.collapse p0_Pa)
     ap.add_argument("--E", type=float)
+    ap.add_argument("--model", default="fast")    # the package's model (eurelaps_lung >= 0.6.0): the config has its keys
     ap.add_argument("--delay", type=float, default=float(os.environ.get("LUNGCOLLAPSE_FAKE_DELAY", "0.15")))
     ap.add_argument("--fail", action="store_true", help="exit with an error after the hilum (to test)")
     args = ap.parse_args(argv)

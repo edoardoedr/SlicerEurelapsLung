@@ -49,12 +49,22 @@ def main(argv):
     have = (cfg.setup_dir / "problem.npz").is_file()
     steps = known.steps or ([] if have else list(GEOMETRY_STEPS))
     if not known.steps and getattr(cfg, "model", "fast") == "accurate":
-        # model accurate (eurelaps_lung >= 0.5.0): its own mesh, fem/setup_accurate, made again when the structures
-        # change; only that mesh when the fast model's geometry and hilum are there
+        # structures with a material of their own (eurelaps_lung >= 0.5.0): a conforming model has its own mesh,
+        # fem/setup_conforming_<structures>, made again when the structures change; only that mesh when the fast
+        # model's geometry and hilum are there
         from eurelaps_lung.fem.structures import setup_mismatch
         fast_ready = ((cfg.output_dir / "fem" / "setup" / "problem.npz").is_file()
                       and cfg.fem_setup.reference.is_file() and cfg.fem_setup.anchor.is_file())
         if (have and setup_mismatch(cfg)) or (not have and fast_ready):
+            steps = ["fem_setup"]
+    if not known.steps and have and steps == []:
+        # the models fast (10 mm) and fraction (3.5 mm) share fem/setup: another mesh size, fem_setup again, here
+        # (not in the torch process: predict.run would rebuild it there)
+        try:
+            from eurelaps_lung.predict import mesh_mismatch    # eurelaps_lung >= 0.6.0
+        except ImportError:
+            mesh_mismatch = None
+        if mesh_mismatch is not None and mesh_mismatch(cfg):
             steps = ["fem_setup"]
     if getattr(cfg, "ct", None) is not None and not (cfg.output_dir / "ct" / "ct_values.json").is_file():
         steps = ["ct"] + [s for s in steps if s != "ct"]     # density and emphysema volume (no torch here)

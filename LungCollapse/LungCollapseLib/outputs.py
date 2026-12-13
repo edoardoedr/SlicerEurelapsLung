@@ -29,6 +29,16 @@ def _sh():
     return slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
 
 
+def _frame(node, role):
+    """The run's tags on a frame of a sequence: the browser copies the frame's attributes into the proxy at every
+    frame change (Slicer 5.13), so a proxy tagged alone lost its run (left out of the run's folder and of
+    Remove results)."""
+    node.SetAttribute(ATTRIBUTE, role)
+    if _STATE["run"]:
+        node.SetAttribute(RUN, _STATE["run"])
+    return node
+
+
 def _tag(node, role):
     node.SetAttribute(ATTRIBUTE, role)
     if _STATE["run"]:
@@ -253,7 +263,7 @@ def load_run(out_dir, run_name, prefix="LungCollapse", color_by="displacement"):
             pd, _space = read_surface_file(str(f), "auto", clean=False)   # SPACE=LPS in the file -> RAS
             maxima["displacement"] = max(maxima["displacement"], _array_max(pd, "Disp_mag_mm"))
             maxima["error"] = max(maxima["error"], _array_max(pd, "Error_mm"))
-            node = slicer.vtkMRMLModelNode()
+            node = _frame(slicer.vtkMRMLModelNode(), "proxy")
             node.SetAndObservePolyData(pd)
             seq.SetDataNodeAtValue(node, "%.1f" % (100.0 * i / max(n - 1, 1)))
         browser = _tag(slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSequenceBrowserNode", prefix + "_browser"),
@@ -366,7 +376,7 @@ def _load_tree_frames(seq_dir, browser, prefix, tree):
     n = len(files)
     for i, f in enumerate(files):
         pd, _space = read_surface_file(str(f), "auto", clean=False)   # SPACE=LPS in the file -> RAS
-        node = slicer.vtkMRMLModelNode()
+        node = _frame(slicer.vtkMRMLModelNode(), "tree")
         node.SetAndObservePolyData(pd)
         seq.SetDataNodeAtValue(node, "%.1f" % (100.0 * i / max(n - 1, 1)))
     browser.AddSynchronizedSequenceNode(seq)
@@ -414,12 +424,12 @@ def _load_tumour_frames(seq_dir, browser, prefix, n_frames):
     for i, f in enumerate(files):
         key = "%.1f" % (100.0 * i / max(n - 1, 1))
         pd, _space = read_surface_file(str(f), "auto", clean=False)   # SPACE=LPS in the file -> RAS
-        node = slicer.vtkMRMLModelNode()
+        node = _frame(slicer.vtkMRMLModelNode(), "tumour_proxy")
         node.SetAndObservePolyData(pd)
         tseq.SetDataNodeAtValue(node, key)
         if cseq is not None:
             r = track[i]
-            m = slicer.vtkMRMLMarkupsFiducialNode()
+            m = _frame(slicer.vtkMRMLMarkupsFiducialNode(), "tumour_proxy")
             m.AddControlPoint([-r["centroid_L"], -r["centroid_P"], r["centroid_S"]])   # LPS -> RAS
             m.SetNthControlPointLabel(0, "tumour %.0f mm" % r["disp_mm"])
             cseq.SetDataNodeAtValue(m, key)
@@ -575,13 +585,15 @@ def structure_rows(summary):
     airways and vessels moved: [(quantity, value, unit)]."""
     rows = []
     if summary.get("model"):
-        rows.append(("Model", "accurate (structures stiffer)" if summary["model"] == "accurate" else
+        rows.append(("Model", "accurate (airways and vessels stiffen the lung)" if summary["model"] == "accurate" else
                      "fast (the lung's mechanics)", ""))
     for name in ("tumour",) + TREES:
         st = summary.get(name) or {}
         m = st.get("material")
         if isinstance(m, dict) and m.get("E_Pa") is not None:
             rows.append(("%s: stiffness E" % (TREE_LABELS.get(name) or "Tumour"), "%.0f" % m["E_Pa"], "Pa"))
+        elif isinstance(m, dict) and m.get("E_ratio") is not None:      # times the lung's E (eurelaps_lung >= 0.6.0)
+            rows.append(("%s: stiffness" % (TREE_LABELS.get(name) or "Tumour"), "%g x the lung's" % m["E_ratio"], ""))
     for tree in TREES:
         c = (summary.get(tree) or {}).get("collapsed") or {}
         if c.get("displacement_mean_mm") is not None:

@@ -53,7 +53,7 @@ On karl01 (Apple M2, Slicer 5.13 arm64), a whole run with the geometry, 40 % col
 Add the `LungCollapse` folder to *Edit → Application settings → Modules → Additional module paths*, or build the extension. The first *Apply* offers to install:
 
 - **torch**, from the *PyTorch* extension (Extensions Manager). On a Mac, use the **Apple Silicon** build of Slicer. The Intel build gets only torch 2.2.2, and the PyTorch extension then downgrades Slicer's numpy to 1.x.
-- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@exp/live-surgery-simulation` (on this branch: the package's branch of the same name, version 0.5.0 with the airways and vessels followed and the accurate model; back to a tag once merged). Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
+- **eurelaps_lung** and its prediction dependencies (pyacvd, netgen-mesher), with pip, from `eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.6.0` (0.6.0: the models fast and accurate, each with its own calibration). Another source can be set with the environment variable `LUNGCOLLAPSE_PACKAGE_SPEC` or the setting `LungCollapse/PackageSpec`, for example a local folder or a wheel.
 
 Slicer's VTK is used; no second VTK is installed. The extension checks this.
 
