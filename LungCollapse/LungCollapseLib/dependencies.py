@@ -14,8 +14,8 @@ import qt
 import slicer
 
 PACKAGE = "eurelaps_lung"
-PACKAGE_VERSION = "0.6.1"                 # Apple Accelerate sparse LU on a Mac (0.6.0: one calibration per model)
-DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.6.1"
+PACKAGE_VERSION = "0.6.2"                 # Accelerate LU + modified Newton on a Mac (0.6.0: one calibration per model)
+DEFAULT_SPEC = "eurelaps-lung @ git+https://github.com/edoardoedr/lung_collapse.git@v0.6.2"
 SETTING_SPEC = "LungCollapse/PackageSpec"
 
 

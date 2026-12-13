@@ -431,4 +431,9 @@ The cohort was recalibrated with the limit of compression (onset 0.03) and the h
 - The package's platform standard (`fem/solvers/device.py`) now puts Apple Accelerate's sparse LU (`linear_solver` "accelerate", macOS ≥ 15.5, a small dylib shipped with the package, arm64 + x86_64) first on the host. The extension leaves `solver.linear_solver` null and the device on auto, so on a Mac it gets Metal (float32 assembly) + Accelerate with no change here.
 - Measured (lung_collapse analysis/results.md 7p): one factorisation of karl04's 3.5 mm tangent (the accurate model, 96 k dofs) 1.9 s instead of 137 s; a whole solve on karl01 3.5 mm 29 s on Metal float32 (43 s cpu float64), the surface within 1.4e-4 mm of the float64 one.
 - `dependencies.PACKAGE_VERSION` 0.6.1, `DEFAULT_SPEC` the tag `v0.6.1`: an installed 0.6.0 is offered the upgrade.
-- To do: one complete accurate run in Slicer on a Mac.
+- Done in Slicer 5.13 ARM (karl04): fast 1.4 min, accurate 16.9 min with 0.6.1 (collapse 51.30 % for 51.34, ASSD 7.37 mm).
+
+## 17. Modified Newton on a Mac (eurelaps_lung 0.6.2, 2026-12-13)
+
+- `solver.newton_reuse` null (the extension leaves it unset) = 0.8 with Accelerate on a mesh of ≥ 30 000 free dofs, else 0 (`fem/solvers/device.py`, `resolve_reuse`): the accurate model's collapse step on karl04 965 → 749 s, same result (1e-5 mm); fast unchanged.
+- `dependencies.PACKAGE_VERSION` 0.6.2, `DEFAULT_SPEC` the tag `v0.6.2`.
