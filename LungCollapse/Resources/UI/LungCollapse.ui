@@ -2,7 +2,7 @@
 <ui version="4.0">
  <class>LungCollapse</class>
  <widget class="qMRMLWidget" name="LungCollapse">
-  <layout class="QVBoxLayout" name="vbox_97">
+  <layout class="QVBoxLayout" name="vbox_100">
    <item>
     <widget class="ctkCollapsibleButton" name="inputsCollapsibleButton">
      <property name="text">
@@ -1812,9 +1812,9 @@
      <property name="collapsed">
       <bool>true</bool>
      </property>
-     <layout class="QFormLayout" name="form_83">
+     <layout class="QFormLayout" name="form_86">
       <item row="0" column="0">
-       <widget class="QLabel" name="label_78">
+       <widget class="QLabel" name="label_80">
         <property name="text">
          <string>Poisson's ratio:</string>
         </property>
@@ -1860,7 +1860,7 @@
        </layout>
       </item>
       <item row="1" column="0">
-       <widget class="QLabel" name="label_79">
+       <widget class="QLabel" name="label_81">
         <property name="text">
          <string>CT position:</string>
         </property>
@@ -1877,7 +1877,7 @@
        </widget>
       </item>
       <item row="2" column="0">
-       <widget class="QLabel" name="label_80">
+       <widget class="QLabel" name="label_82">
         <property name="text">
          <string>Wall margin:</string>
         </property>
@@ -1926,7 +1926,7 @@
        </layout>
       </item>
       <item row="3" column="0">
-       <widget class="QLabel" name="label_81">
+       <widget class="QLabel" name="label_83">
         <property name="text">
          <string>Surface nodes:</string>
         </property>
@@ -1982,13 +1982,75 @@
        </widget>
       </item>
       <item row="5" column="0">
-       <widget class="QLabel" name="label_82">
+       <widget class="QLabel" name="label_84">
+        <property name="text">
+         <string>Tumour stiffness:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <layout class="QHBoxLayout" name="hbox_77">
+        <item>
+         <widget class="QDoubleSpinBox" name="tumourStiffnessSpinBox">
+          <property name="decimals">
+           <number>1</number>
+          </property>
+          <property name="minimum">
+           <double>1.0</double>
+          </property>
+          <property name="maximum">
+           <double>30.0</double>
+          </property>
+          <property name="singleStep">
+           <double>0.5</double>
+          </property>
+          <property name="value">
+           <double>2.0</double>
+          </property>
+          <property name="suffix">
+           <string> x parenchyma</string>
+          </property>
+          <property name="toolTip">
+           <string>Young's modulus of the tumour over the lung tissue's (accurate model, with a tumour). 1 = the lung tissue's</string>
+          </property>
+          <property name="SlicerParameterName" stdset="0">
+           <string>tumourStiffness</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="hspacer_76">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item row="6" column="0" colspan="2">
+       <widget class="QLabel" name="tumourStiffnessNoteLabel">
+        <property name="text">
+         <string/>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="7" column="0">
+       <widget class="QLabel" name="label_85">
         <property name="text">
          <string>Device:</string>
         </property>
        </widget>
       </item>
-      <item row="5" column="1">
+      <item row="7" column="1">
        <widget class="QComboBox" name="deviceComboBox">
         <property name="toolTip">
          <string>Where the mechanics is computed. Auto: Metal (the Apple GPU, float32) on a Mac, CUDA with an NVIDIA GPU, else the CPU. CPU (float64) gives the same result at every run; Metal differs by ~1e-5 mm from run to run (float32).</string>
@@ -1998,7 +2060,7 @@
         </property>
        </widget>
       </item>
-      <item row="6" column="0" colspan="2">
+      <item row="8" column="0" colspan="2">
        <widget class="QCheckBox" name="rebuildGeometryCheckBox">
         <property name="text">
          <string>Rebuild the geometry (surface, hilum, mesh)</string>
@@ -2008,8 +2070,8 @@
         </property>
        </widget>
       </item>
-      <item row="7" column="0" colspan="2">
-       <layout class="QHBoxLayout" name="hbox_77">
+      <item row="9" column="0" colspan="2">
+       <layout class="QHBoxLayout" name="hbox_79">
         <item>
          <widget class="QPushButton" name="showConfigButton">
           <property name="text">
@@ -2021,7 +2083,7 @@
          </widget>
         </item>
         <item>
-         <spacer name="hspacer_76">
+         <spacer name="hspacer_78">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
@@ -2046,9 +2108,9 @@
      <property name="collapsed">
       <bool>false</bool>
      </property>
-     <layout class="QVBoxLayout" name="vbox_95">
+     <layout class="QVBoxLayout" name="vbox_98">
       <item>
-       <layout class="QHBoxLayout" name="hbox_84">
+       <layout class="QHBoxLayout" name="hbox_87">
         <item>
          <widget class="QPushButton" name="applyButton">
           <property name="text">
@@ -2105,7 +2167,7 @@
        </widget>
       </item>
       <item>
-       <layout class="QFormLayout" name="form_86">
+       <layout class="QFormLayout" name="form_89">
         <property name="leftMargin">
          <number>0</number>
         </property>
@@ -2119,7 +2181,7 @@
          <number>0</number>
         </property>
         <item row="0" column="0">
-         <widget class="QLabel" name="label_85">
+         <widget class="QLabel" name="label_88">
           <property name="text">
            <string>Output folder:</string>
           </property>
@@ -2138,7 +2200,7 @@
        </layout>
       </item>
       <item>
-       <layout class="QHBoxLayout" name="hbox_88">
+       <layout class="QHBoxLayout" name="hbox_91">
         <item>
          <widget class="QPushButton" name="saveOutputsButton">
           <property name="text">
@@ -2153,7 +2215,7 @@
          </widget>
         </item>
         <item>
-         <spacer name="hspacer_87">
+         <spacer name="hspacer_90">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
@@ -2175,7 +2237,7 @@
         <property name="collapsed">
          <bool>true</bool>
         </property>
-        <layout class="QVBoxLayout" name="vbox_89">
+        <layout class="QVBoxLayout" name="vbox_92">
          <item>
           <widget class="QPlainTextEdit" name="logTextEdit">
            <property name="readOnly">
@@ -2228,7 +2290,7 @@
         <property name="visible">
          <bool>false</bool>
         </property>
-        <layout class="QVBoxLayout" name="vbox_93">
+        <layout class="QVBoxLayout" name="vbox_96">
          <property name="leftMargin">
           <number>0</number>
          </property>
@@ -2243,7 +2305,7 @@
          </property>
          <item>
           <widget class="QWidget" name="sequencePlaceholder">
-           <layout class="QVBoxLayout" name="vbox_90">
+           <layout class="QVBoxLayout" name="vbox_93">
             <property name="leftMargin">
              <number>0</number>
             </property>
@@ -2260,7 +2322,7 @@
           </widget>
          </item>
          <item>
-          <layout class="QHBoxLayout" name="hbox_92">
+          <layout class="QHBoxLayout" name="hbox_95">
            <item>
             <widget class="QLabel" name="colorByLabel">
              <property name="text">
@@ -2286,7 +2348,7 @@
             </widget>
            </item>
            <item>
-            <spacer name="hspacer_91">
+            <spacer name="hspacer_94">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
              </property>
@@ -2311,7 +2373,7 @@
         <property name="collapsed">
          <bool>false</bool>
         </property>
-        <layout class="QHBoxLayout" name="hbox_94">
+        <layout class="QHBoxLayout" name="hbox_97">
          <item>
           <widget class="QCheckBox" name="showCtCheckBox">
            <property name="text">
@@ -2389,7 +2451,7 @@
     </widget>
    </item>
    <item>
-    <spacer name="spacer_96">
+    <spacer name="spacer_99">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
      </property>

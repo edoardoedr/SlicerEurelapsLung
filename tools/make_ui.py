@@ -297,6 +297,11 @@ advanced = Collapsible("advancedCollapsibleButton", "Advanced", Form(
                               toolTip="Nodes of the lung surface after the remesh (geometry.target_nodes): the "
                                       "resolution of the model. 480 = the calibration's"), HSpacer())),
     (None, Label("surfaceNodesNoteLabel", "")),
+    ("Tumour stiffness:", HBox(W("QDoubleSpinBox", "tumourStiffnessSpinBox", param="tumourStiffness", decimals=1,
+                                 minimum=1.0, maximum=30.0, singleStep=0.5, value=2.0, suffix=" x parenchyma",
+                                 toolTip="Young's modulus of the tumour over the lung tissue's (accurate model, "
+                                         "with a tumour). 1 = the lung tissue's"), HSpacer())),
+    (None, Label("tumourStiffnessNoteLabel", "")),
     ("Device:", Combo("deviceComboBox", [], param="device",
                       toolTip="Where the mechanics is computed. Auto: Metal (the Apple GPU, float32) on a Mac, CUDA "
                               "with an NVIDIA GPU, else the CPU. CPU (float64) gives the same result at every run; "

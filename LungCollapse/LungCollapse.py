@@ -66,8 +66,16 @@ GEOMETRY_STEPS = ("geometry", "hilum", "fem_setup")
 INSIDE = ("tumour",) + STRUCTURES
 # The models (eurelaps_lung >= 0.6.0, predict.MODEL_PRESETS): each with its own mesh, rule file and E with p0. The
 # combo's "accurate" is the package's "fraction": the airways and vessels stiffen the lung (100x, as a volume
-# fraction of the 3.5 mm mesh), the tumour stays passive. The package's "conforming" (research) is not offered.
+# fraction of the 3.5 mm mesh), and the tumour, when given, too (TUMOUR_STIFFNESS). The package's "conforming"
+# (research) is not offered.
 PACKAGE_MODEL = {"fast": "fast", "accurate": "fraction"}
+# The tumour's Young's modulus over the lung tissue's in the accurate model (volume fraction, like the trees; the
+# fast model has no mesh fine enough: the tumour moves with the lung tissue there). Default 2: resected human lung
+# tumours, median 12.73 kPa vs 6.12 kPa for the adjacent lung by indentation (Loshusan et al. 2024, J Oncol Res Ther
+# 9:10198, doi:10.29011/2574-710X.10198); 1.4x-4.8x in a mouse lung from 3 to 18 cmH2O (LeBourdais et al. 2024,
+# Front Netw Physiol, doi:10.3389/fnetp.2024.1396593). Up to 30: the stiffest tumour of Loshusan (199 kPa) over the
+# median lung, below the trees' 100x that the model runs with. 1 = the lung tissue's (passive).
+TUMOUR_STIFFNESS, TUMOUR_STIFFNESS_MIN, TUMOUR_STIFFNESS_MAX = 2.0, 1.0, 30.0
 FALLBACK_PRESETS = {"fast": {"pressure_E_Pa": 1200.0, "mesh_size_mm": None, "representation": None, "tree_material": None},
                     "fraction": {"pressure_E_Pa": 650.0, "mesh_size_mm": 3.5, "representation": "fraction",
                                  "tree_material": {"name": "neo_hookean", "E_ratio": 100.0, "nu": 0.3}}}
@@ -297,6 +305,8 @@ class LungCollapseParameterNode:
     ctPosition: CtPosition = CtPosition.SUPINE
     wallMargin: Annotated[float, WithinRange(0.0, 30.0)] = 5.0
     surfaceNodes: Annotated[int, WithinRange(SURFACE_NODES_MIN, SURFACE_NODES_MAX)] = SURFACE_NODES
+    # the tumour's Young's modulus over the lung tissue's (accurate model with a tumour; TUMOUR_STIFFNESS)
+    tumourStiffness: Annotated[float, WithinRange(TUMOUR_STIFFNESS_MIN, TUMOUR_STIFFNESS_MAX)] = TUMOUR_STIFFNESS
     device: Device = Device.CPU                          # CPU float64: fastest for these sizes (Metal: results 2026-12-10)
     rebuildGeometry: bool = False
     # run
@@ -978,14 +988,29 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                    "and slower. The geometry is rebuilt.").format(n=SURFACE_NODES))
         ui.surfaceNodesNoteLabel.styleSheet = "color: gray" if calibrated else "color: #d07000"
 
+        # advanced: the tumour's stiffness, only in the accurate model with a tumour
+        has_tumour = self.logic.inputAvailable(p, "tumour")
+        stiff_on = p.model == Model.ACCURATE and has_tumour
+        ui.tumourStiffnessSpinBox.enabled = stiff_on
+        ui.tumourStiffnessNoteLabel.text = (
+            (_("Default {d:g}x: resected lung tumours vs the adjacent lung (median 12.7 vs 6.1 kPa, Loshusan 2024). "
+               "Range 1x (the lung tissue) to {m:g}x (the stiffest tumours measured).")
+             if p.tumourStiffness == TUMOUR_STIFFNESS else
+             _("Not the default {d:g}x (Loshusan 2024). 1x = the lung tissue, {m:g}x = the stiffest tumours "
+               "measured.")).format(d=TUMOUR_STIFFNESS, m=TUMOUR_STIFFNESS_MAX)
+            if stiff_on else
+            _("Accurate model with a tumour only (fast model: the tumour moves with the lung tissue).") if has_tumour
+            else _("No tumour given."))
+        ui.tumourStiffnessNoteLabel.styleSheet = "color: gray"
+
         # model: accurate always follows the airways and vessels (they are in its mechanics)
         accurate = p.model == Model.ACCURATE
         ui.followTreesCheckBox.enabled = not accurate             # the choice is kept for fast
         ui.modelNoteLabel.text = (
             _("The airways and vessels stiffen the lung (100x the lung tissue, over the volume they occupy in each "
               "element), on a finer mesh (3.5 mm: about 10-100x the elements, minutes per solve on a CPU), with its "
-              "own calibration (E rule, and E {E:.0f} Pa when driven by the pressure). The tumour moves with the "
-              "lung tissue.").format(E=pressure_E(p.model.value))
+              "own calibration (E rule, and E {E:.0f} Pa when driven by the pressure). The tumour, when given, is "
+              "{R:g}x the lung tissue (Advanced).").format(E=pressure_E(p.model.value), R=float(p.tumourStiffness))
             if accurate else
             _("The lung's mechanics as calibrated. The tumour and, when followed, the airways and vessels move with "
               "the lung tissue (same stiffness)."))
@@ -1043,6 +1068,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             "output_dir": p.outputDir or None,
             "model": PACKAGE_MODEL[p.model.value],
             "follow_trees": bool(p.followTrees) or p.model == Model.ACCURATE,
+            "tumour_E_ratio": float(p.tumourStiffness),
         }
         roles = {"inflated": "lung" + p.side.capitalize(), "airways": "airways", "arteries": "arteries",
                  "veins": "veins"}
@@ -1485,6 +1511,15 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
                          "collapse": params["physics.gravity.collapse"]}
         ph["E_Pa"] = params["physics.E_Pa"]
         ph.setdefault("materials", {}).setdefault("parenchyma", {})["nu"] = params["physics.materials.parenchyma.nu"]
+        ratio = params.get("tumour_E_ratio")
+        if preset["representation"] and names.get("tumour") and ratio is not None and ratio > 1.0:
+            # a stiffer tumour (volume fraction as the trees): name, params and nu are the lung tissue's (the
+            # package refuses others with representation "fraction")
+            par = ph["materials"]["parenchyma"]
+            ph["materials"]["tumour"] = {"name": par.get("name", "neo_hookean"), "E_ratio": float(ratio),
+                                         "nu": float(par["nu"])}
+            if par.get("params"):
+                ph["materials"]["tumour"]["params"] = dict(par["params"])
         ph["emphysema"] = bool(params.get("physics.emphysema", False))
         # physics.barrier: the package default (the calibrated model, eurelaps_lung >= 0.3.0), not changed here
         cfg.setdefault("fem_setup", {}).setdefault("wall", {})["tol_mm"] = params["fem_setup.wall.tol_mm"]
