@@ -1194,11 +1194,10 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         self.orientViewForPosition(force=True)
 
     def orientViewForPosition(self, force=False):
-        """The first 3D view shows the patient lying as in the chosen position (Collapse, Position): seen from the
-        feet (the diaphragm side, as an axial CT), with the side that faces up on the table at the top of the view,
-        so that gravity points down on the screen. Supine: anterior up; prone: posterior up; lateral decubitus
-        (healthy side down): the side of the lung to collapse up. Done when the position or the side changes, and
-        when the results are shown (force); not when the module opens."""
+        """The first 3D view shows the patient lying as in the chosen position (Collapse, Position). Supine / prone:
+        seen from the feet (the diaphragm side, as an axial CT), anterior / posterior up. Lateral decubitus (healthy
+        side down): seen from the side of the lung to collapse, the patient horizontal, anterior up. Done when the
+        position or the side changes, and when the results are shown (force); not when the module opens."""
         p = self._parameterNode
         if p is None:
             return
@@ -1210,11 +1209,16 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         lm = slicer.app.layoutManager()
         if lm is None or lm.threeDWidget(0) is None:
             return
-        # RAS: the direction that faces the ceiling
-        up = {"supine": (0.0, 1.0, 0.0), "prone": (0.0, -1.0, 0.0)}.get(
-            p.position.value, (-1.0, 0.0, 0.0) if p.side == "left" else (1.0, 0.0, 0.0))
+        axes = ctk.ctkAxesWidget
+        if p.position == Position.LATERAL:
+            # lateral decubitus: seen from the side of the lung to collapse (the one facing the ceiling), the
+            # patient horizontal, anterior up (left lung: head on the right, feet on the left)
+            frm, up = (axes.Left if p.side == "left" else axes.Right), (0.0, 1.0, 0.0)
+        else:
+            # supine / prone: from the feet, the side facing the ceiling up (RAS)
+            frm, up = axes.Inferior, ((0.0, 1.0, 0.0) if p.position == Position.SUPINE else (0.0, -1.0, 0.0))
         view = lm.threeDWidget(0).threeDView()
-        view.lookFromViewAxis(ctk.ctkAxesWidget.Inferior)   # from the feet
+        view.lookFromViewAxis(frm)
         camNode = slicer.modules.cameras.logic().GetViewActiveCameraNode(view.mrmlViewNode())
         cam = camNode.GetCamera() if camNode is not None else \
             view.renderWindow().GetRenderers().GetFirstRenderer().GetActiveCamera()
