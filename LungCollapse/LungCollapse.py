@@ -1194,10 +1194,11 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         self.orientViewForPosition(force=True)
 
     def orientViewForPosition(self, force=False):
-        """The first 3D view seen as the surgeon sees the patient in the chosen position (Collapse, Position):
-        from above, the head at the top. Supine: from the front (anterior); prone: from the back (posterior);
-        lateral decubitus (healthy side down): from the side of the lung to collapse. Done when the position or
-        the side changes, and when the results are shown (force); not when the module opens."""
+        """The first 3D view shows the patient lying as in the chosen position (Collapse, Position): seen from the
+        feet (the diaphragm side, as an axial CT), with the side that faces up on the table at the top of the view,
+        so that gravity points down on the screen. Supine: anterior up; prone: posterior up; lateral decubitus
+        (healthy side down): the side of the lung to collapse up. Done when the position or the side changes, and
+        when the results are shown (force); not when the module opens."""
         p = self._parameterNode
         if p is None:
             return
@@ -1209,12 +1210,18 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         lm = slicer.app.layoutManager()
         if lm is None or lm.threeDWidget(0) is None:
             return
-        axes = ctk.ctkAxesWidget
-        axis = {"supine": axes.Anterior, "prone": axes.Posterior}.get(
-            p.position.value, axes.Left if p.side == "left" else axes.Right)
+        # RAS: the direction that faces the ceiling
+        up = {"supine": (0.0, 1.0, 0.0), "prone": (0.0, -1.0, 0.0)}.get(
+            p.position.value, (-1.0, 0.0, 0.0) if p.side == "left" else (1.0, 0.0, 0.0))
         view = lm.threeDWidget(0).threeDView()
-        view.lookFromViewAxis(axis)                       # the head (superior) at the top of the view
+        view.lookFromViewAxis(ctk.ctkAxesWidget.Inferior)   # from the feet
+        camNode = slicer.modules.cameras.logic().GetViewActiveCameraNode(view.mrmlViewNode())
+        cam = camNode.GetCamera() if camNode is not None else \
+            view.renderWindow().GetRenderers().GetFirstRenderer().GetActiveCamera()
+        cam.SetViewUp(*up)
+        cam.OrthogonalizeViewUp()
         view.resetFocalPoint()
+        view.forceRender()
 
     def showTumourTables(self, table):
         """The tumour's table, under the lung parameters (None = hidden)."""
