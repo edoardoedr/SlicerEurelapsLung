@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Annotated
 
+import ctk
 import qt
 import vtk
 
@@ -186,9 +187,9 @@ class LungCollapse(ScriptedLoadableModule):
         self.parent.helpText = _("""
 Predicts the collapsed lung (pneumothorax) of the patient in the scene with the finite element model of
 <i>eurelaps_lung</i>, and shows the collapse as a sequence over the CT.<br>
-Inputs: a segmentation with the lung (or its lobes), the airways, the pulmonary arteries and veins.
-Optionally, the real collapsed lung, to measure the error of the prediction, and a tumour inside the lung,
-followed through the collapse (its centroid, its depth below the pleura and the closest pleura point).
+Inputs: a segmentation of the lung (or its lobes), the airways, and the pulmonary arteries and veins.
+Optionally, the real collapsed lung, to measure the prediction error, and a tumour inside the lung,
+tracked through the collapse (its centroid, its depth below the pleura and the closest pleural point).
 """)
         self.parent.acknowledgementText = _("""
 EURELAPS project. The prediction model and its calibration: eurelaps_lung.
@@ -206,7 +207,7 @@ class Position(enum.Enum):
     PRONE = "prone"
 
     def label(self):
-        return {"supine": _("Supine (as the CT)"), "lateral": _("Lateral decubitus, healthy side down"),
+        return {"supine": _("Supine (as in the CT)"), "lateral": _("Lateral decubitus, healthy side down"),
                 "prone": _("Prone")}[self.value]
 
 
@@ -226,8 +227,8 @@ class Model(enum.Enum):
     ACCURATE = "accurate"
 
     def label(self):
-        return {"fast": _("Fast: the lung's mechanics (calibrated)"),
-                "accurate": _("Accurate: the airways and vessels stiffen the lung (calibrated, slower)")}[self.value]
+        return {"fast": _("Fast: calibrated lung mechanics"),
+                "accurate": _("Accurate: stiffer airways, vessels and tumour (calibrated, slower)")}[self.value]
 
 
 class Device(enum.Enum):
@@ -239,8 +240,8 @@ class Device(enum.Enum):
     MPS = "mps"
 
     def label(self):
-        return {"auto": _("Auto: the fastest here (Metal on a Mac, CUDA with an NVIDIA GPU, else CPU)"),
-                "cpu": _("CPU (float64: the same result at every run)"),
+        return {"auto": _("Auto: the fastest available (Metal on a Mac, CUDA with an NVIDIA GPU, otherwise CPU)"),
+                "cpu": _("CPU (float64: identical results on every run)"),
                 "cuda": _("CUDA (NVIDIA GPU)"),
                 "mps": _("Metal (Apple GPU, float32)")}[self.value]
 
@@ -592,10 +593,10 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         if g["side_from"] == "collapsed":
             self._setSide(g["side"], _("(from the collapsed lung's name)"))
         elif row in LUNGS and self.logic.inputAvailable(p, row):
-            self._setSide(LUNG_SIDE[row], _("(the lung chosen last)"))
+            self._setSide(LUNG_SIDE[row], _("(the last lung selected)"))
         elif g["side"] and not self.logic.inputAvailable(p, "lung" + p.side.capitalize()):
             # a guess only while the chosen side has no lung yet (the side is the user's choice first)
-            self._setSide(g["side"], _("(the only lung given)") if g["side_from"] == "only" else
+            self._setSide(g["side"], _("(the only lung provided)") if g["side_from"] == "only" else
                           _("(from the segment names)"))
         self.inputsChanged()
 
@@ -616,7 +617,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             return
         self._syncFromSelector(n)
         if n in LUNGS and self.logic.inputAvailable(self._parameterNode, n):
-            self._setSide(LUNG_SIDE[n], _("(the lung chosen last)"))
+            self._setSide(LUNG_SIDE[n], _("(the last lung selected)"))
         self.inputsChanged()
 
     def onPathChanged(self, n, path):
@@ -666,7 +667,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                 if side and self._parameterNode.compareCollapsed:
                     self._setSide(side, _("(from the collapsed lung's name)"))
                 else:
-                    self._setSide(LUNG_SIDE[n], _("(the lung chosen last)"))
+                    self._setSide(LUNG_SIDE[n], _("(the last lung selected)"))
             elif n == "collapsed":
                 side = lcinputs.name_side(" ".join(os.path.basename(x) for x in paths))
                 if side and self.logic.inputAvailable(self._parameterNode, "lung" + side.capitalize()):
@@ -836,10 +837,10 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.percentRowsWidget.setVisible(not pressure)
         ui.estimateRowsWidget.setVisible(pressure)
         if self._targetPercent is not None:
-            ui.useTargetCollapseCheckBox.text = _("Use the collapse % of the collapsed lung ({v:.1f} %)").format(
+            ui.useTargetCollapseCheckBox.text = _("Use the collapse % of the real collapsed lung ({v:.1f} %)").format(
                 v=self._targetPercent)
         else:
-            ui.useTargetCollapseCheckBox.text = _("Use the collapse % of the collapsed lung")
+            ui.useTargetCollapseCheckBox.text = _("Use the collapse % of the real collapsed lung")
         ui.collapsePercentSlider.enabled = not p.useTargetCollapse
         self._updating = True
         try:
@@ -847,7 +848,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                 ui.collapseVolumeSpinBox.enabled = not p.useTargetCollapse
                 ui.collapseVolumeSpinBox.maximum = self._inflatedMl
                 ui.collapseVolumeSpinBox.value = (1.0 - p.collapsePercent / 100.0) * self._inflatedMl
-                ui.inflatedOfLabel.text = _("of {v:.0f} mL inflated").format(v=self._inflatedMl)
+                ui.inflatedOfLabel.text = _("of {v:.0f} mL (inflated)").format(v=self._inflatedMl)
             else:
                 ui.collapseVolumeSpinBox.enabled = False
                 ui.inflatedOfLabel.text = ""
@@ -859,17 +860,17 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
                    if self._inflatedMl else "")
             last = _("last run: {v:.1f} %").format(v=lastPct) if lastPct is not None else ""
             ui.collapseEstimateLabel.text = ("<b>≈ %.1f %%</b>%s<br><span style='color:gray'>%s%s</span>" % (
-                p.collapsePercent, vol, _("estimate from q0 = p0 / E; the run gives the real value"),
+                p.collapsePercent, vol, _("estimated from q0 = p0 / E; the run computes the actual value"),
                 ("<br>" + last) if last else ""))
         if p.useTargetCollapse and not pressure:
-            ui.collapseRangeLabel.text = _("The collapse % of the collapsed lung.")
+            ui.collapseRangeLabel.text = _("The collapse % of the real collapsed lung.")
             ui.collapseRangeLabel.styleSheet = "color: gray"
         elif lo <= p.collapsePercent <= hi:
-            ui.collapseRangeLabel.text = _("The rules are calibrated on {lo:.0f}-{hi:.0f} % ({n} patients).").format(
+            ui.collapseRangeLabel.text = _("The rules were calibrated on collapses of {lo:.0f}-{hi:.0f} % ({n} patients).").format(
                 lo=lo, hi=hi, n=info.get("patients", "?"))
             ui.collapseRangeLabel.styleSheet = "color: gray"
         else:
-            ui.collapseRangeLabel.text = _("Extrapolation: the rules are calibrated on {lo:.0f}-{hi:.0f} %.").format(
+            ui.collapseRangeLabel.text = _("Extrapolation: the rules were calibrated on {lo:.0f}-{hi:.0f} % only.").format(
                 lo=lo, hi=hi)
             ui.collapseRangeLabel.styleSheet = "color: #d07000; font-weight: bold"
         ui.collapseGroupBox.layout().activate()
@@ -885,25 +886,25 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.p0CmLabel.text = "= %.2f cmH₂O" % (p.p0Value / 98.0665)
         last = (self._results or {}).get("p0_Pa")
         if pressure:
-            ui.estimateLabel.text = _("E fixed at {E:.0f} Pa in this mode (the rule needs the collapse %): at a "
-                                      "surgical pressure the limit of compression sets the volume, E moves the shape "
-                                      "by a few mm. The collapse % shown is a rough estimate.").format(E=pressure_E(p.model.value))
+            ui.estimateLabel.text = _("In this mode E is fixed at {E:.0f} Pa (the rule needs the collapse %): at "
+                                      "surgical pressures the compression limit determines the volume, and E changes "
+                                      "the shape by only a few mm. The collapse % shown is a rough estimate.").format(E=pressure_E(p.model.value))
         else:
             ui.estimateLabel.text = (
-                (_("E follows the collapse % through the rule.") if p.linkE else _("E given (not from the rule)."))
-                + " " + _("p0 is an estimate from the cohort fits: the run finds the exact value{last}.").format(
+                (_("E is derived from the collapse % by the rule.") if p.linkE else _("E set manually (not from the rule)."))
+                + " " + _("p0 is estimated from the cohort fits; the run finds the exact value{last}.").format(
                     last=_(" (last run: {v:.0f} Pa)").format(v=last) if last else ""))
         ui.estimateLabel.styleSheet = "color: gray"
 
         # lung tissue: the limit of compression is part of the calibrated model (always on)
-        note = (_("Limit of compression: the lung cannot lose more volume than the air that can leave (tissue + "
-                  "air trapped by emphysema). The CT gives the lung density and the emphysema volume (measured in "
-                  "the run, once per CT)")
+        note = (_("Compression limit: the lung cannot lose more volume than the air that can escape (the tissue and "
+                  "the air trapped by emphysema remain). The lung density and emphysema volume are measured on the "
+                  "CT (during the run, once per CT)")
                 + (_("; emphysema 'No': its volume is not used.") if p.emphysema == "no" else "."))
         style = "color: gray"
         last = (self._results or {}).get("compression")
         if last and last.get("phi") is not None:
-            note += "<br>" + _("Last run: smallest volume {phi:.0f} % of the inflated lung (collapse at most "
+            note += "<br>" + _("Last run: minimum volume {phi:.0f} % of the inflated lung (maximum collapse "
                                "{mx:.0f} %).").format(phi=100 * last["phi"], mx=100 * (1 - last["phi"]))
         ui.tissueNoteLabel.text = note
         ui.tissueNoteLabel.styleSheet = style
@@ -939,7 +940,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         if p.emphysema not in ("yes", "no"):
             missing.append(_("emphysema yes / no (Collapse section)"))
         if self.logic.use_package() and not self.logic.inputAvailable(p, "ct"):
-            missing.append(_("the CT (for the limit of compression)"))
+            missing.append(_("the CT (for the compression limit)"))
         return missing
 
     def updateGui(self, caller=None, event=None):
@@ -979,13 +980,14 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             finally:
                 self._updating = False
         self.updateCollapseSection()
+        self.orientViewForPosition()
 
         # advanced: the model's resolution
         calibrated = p.surfaceNodes == SURFACE_NODES
         ui.surfaceNodesNoteLabel.text = (
-            _("As the calibration (the E rule was fitted with {n} nodes).").format(n=SURFACE_NODES) if calibrated
-            else _("Not the calibration's {n}: the E rule is not validated at this resolution; more nodes = finer "
-                   "and slower. The geometry is rebuilt.").format(n=SURFACE_NODES))
+            _("Same as the calibration (the E rule was fitted with {n} nodes).").format(n=SURFACE_NODES) if calibrated
+            else _("Differs from the calibration ({n}): the E rule is not validated at this resolution; more nodes = "
+                   "finer but slower. The geometry will be rebuilt.").format(n=SURFACE_NODES))
         ui.surfaceNodesNoteLabel.styleSheet = "color: gray" if calibrated else "color: #d07000"
 
         # advanced: the tumour's stiffness, only in the accurate model with a tumour
@@ -994,12 +996,12 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         ui.tumourStiffnessSpinBox.enabled = stiff_on
         ui.tumourStiffnessNoteLabel.text = (
             (_("Default {d:g}x: resected lung tumours vs the adjacent lung (median 12.7 vs 6.1 kPa, Loshusan 2024). "
-               "Range 1x (the lung tissue) to {m:g}x (the stiffest tumours measured).")
+               "Range: 1x (lung tissue) to {m:g}x (the stiffest tumours measured).")
              if p.tumourStiffness == TUMOUR_STIFFNESS else
-             _("Not the default {d:g}x (Loshusan 2024). 1x = the lung tissue, {m:g}x = the stiffest tumours "
+             _("Not the default ({d:g}x, Loshusan 2024). 1x = lung tissue, {m:g}x = the stiffest tumours "
                "measured.")).format(d=TUMOUR_STIFFNESS, m=TUMOUR_STIFFNESS_MAX)
             if stiff_on else
-            _("Accurate model with a tumour only (fast model: the tumour moves with the lung tissue).") if has_tumour
+            _("Accurate model with a tumour only (in the fast model the tumour moves with the lung tissue).") if has_tumour
             else _("No tumour given."))
         ui.tumourStiffnessNoteLabel.styleSheet = "color: gray"
 
@@ -1007,13 +1009,13 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         accurate = p.model == Model.ACCURATE
         ui.followTreesCheckBox.enabled = not accurate             # the choice is kept for fast
         ui.modelNoteLabel.text = (
-            _("The airways and vessels stiffen the lung (100x the lung tissue, over the volume they occupy in each "
-              "element), on a finer mesh (3.5 mm: about 10-100x the elements, minutes per solve on a CPU), with its "
-              "own calibration (E rule, and E {E:.0f} Pa when driven by the pressure). The tumour, when given, is "
-              "{R:g}x the lung tissue (Advanced).").format(E=pressure_E(p.model.value), R=float(p.tumourStiffness))
+            _("The airways and vessels stiffen the lung (100x the lung tissue, weighted by the volume they occupy in "
+              "each element), on a finer mesh (3.5 mm: about 10-100x more elements, minutes per solve on a CPU), "
+              "with its own calibration (E rule, and E = {E:.0f} Pa when driven by the pressure). The tumour, if "
+              "provided, is {R:g}x stiffer than the lung tissue (Advanced).").format(E=pressure_E(p.model.value), R=float(p.tumourStiffness))
             if accurate else
-            _("The lung's mechanics as calibrated. The tumour and, when followed, the airways and vessels move with "
-              "the lung tissue (same stiffness)."))
+            _("Calibrated lung mechanics. The tumour and, if shown, the airways and vessels move with the lung "
+              "tissue (same stiffness)."))
         ui.modelNoteLabel.styleSheet = "color: gray"
 
         # run
@@ -1151,7 +1153,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
             self._results["tumour"] = result.get("summary", {}).get("tumour")
             n_warn = len(getattr(self, "_warnings", []))
             ui.stageLabel.text = _("Done in {t:.0f} s.").format(t=result.get("seconds", 0)) + (
-                " " + _("{n} warning(s): see the Log.").format(n=n_warn) if n_warn else "")
+                " " + _("{n} warning(s): see the log.").format(n=n_warn) if n_warn else "")
             self.showResults()
             p = self._parameterNode
             for n in SEG_INPUTS:                          # the 3D view shows the results; 2D keeps the inputs
@@ -1189,9 +1191,30 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         if browser is not None:
             slicer.modules.sequences.setToolBarActiveBrowserNode(browser)
         self.updateVisibility()
+        self.orientViewForPosition(force=True)
+
+    def orientViewForPosition(self, force=False):
+        """The first 3D view seen as the surgeon sees the patient in the chosen position (Collapse, Position):
+        from above, the head at the top. Supine: from the front (anterior); prone: from the back (posterior);
+        lateral decubitus (healthy side down): from the side of the lung to collapse. Done when the position or
+        the side changes, and when the results are shown (force); not when the module opens."""
+        p = self._parameterNode
+        if p is None:
+            return
+        key = (p.position.value, p.side)
+        if not force and getattr(self, "_viewPosition", None) in (None, key):
+            self._viewPosition = key                      # first call (module opened) or no change: keep the view
+            return
+        self._viewPosition = key
         lm = slicer.app.layoutManager()
-        if lm is not None and lm.threeDWidget(0) is not None:
-            lm.threeDWidget(0).threeDView().resetFocalPoint()
+        if lm is None or lm.threeDWidget(0) is None:
+            return
+        axes = ctk.ctkAxesWidget
+        axis = {"supine": axes.Anterior, "prone": axes.Posterior}.get(
+            p.position.value, axes.Left if p.side == "left" else axes.Right)
+        view = lm.threeDWidget(0).threeDView()
+        view.lookFromViewAxis(axis)                       # the head (superior) at the top of the view
+        view.resetFocalPoint()
 
     def showTumourTables(self, table):
         """The tumour's table, under the lung parameters (None = hidden)."""
@@ -1245,7 +1268,7 @@ class LungCollapseWidget(ScriptedLoadableModuleWidget, VTKObservationMixin):
         self.updateGui()
 
     def onSaveOutputs(self):
-        dest = qt.QFileDialog.getExistingDirectory(slicer.util.mainWindow(), _("Save the outputs in"))
+        dest = qt.QFileDialog.getExistingDirectory(slicer.util.mainWindow(), _("Save the outputs to"))
         if not dest:
             return
         with slicer.util.tryWithErrorDisplay(_("Failed to save the outputs."), waitCursor=True):
@@ -1603,7 +1626,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
             if isinstance(v, (str, Path)) and v:
                 surfaces[k], _found = lcinputs.read_surface_file(str(v), "auto")
         if params["collapse_percent"] == "target" and surfaces.get("collapsed") is None:
-            raise ValueError(_("'Use the collapse % of the collapsed lung' needs the collapsed lung."))
+            raise ValueError(_("'Use the collapse % of the real collapsed lung' needs the collapsed lung."))
         surfaces.setdefault("contralateral", None)
         surfaces.setdefault("tumour", None)
         for k in ("inflated",) + STRUCTURES:
@@ -1627,7 +1650,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         if params.get("reference_volume") is not None:
             names["ct"] = self.exportCT(work, params, progress_callback)     # density and emphysema volume
         elif self.use_package():
-            raise ValueError(_("The prediction needs the CT (Inputs): the limit of compression, part of the "
+            raise ValueError(_("The prediction needs the CT (Inputs): the compression limit, part of the "
                                "calibrated model, uses its density and emphysema volume."))
         for w in warnings:
             progress_callback({"line": "WARNING input check: " + w, "warning": w})
@@ -1659,8 +1682,8 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         inflated_ml = lcinputs.volume_ml(surfaces["inflated"])
         logging.info("Lung Collapse: %s %s", program, " ".join(args))
         progress_callback({"line": "$ %s %s" % (os.path.basename(program), " ".join(args)),
-                           "stage": _("Starting") + (" (" + _("geometry is rebuilt") + ")" if steps else
-                                                     " (" + _("geometry reused") + ")"), "percent": 0})
+                           "stage": _("Starting") + (" (" + _("rebuilding the geometry") + ")" if steps else
+                                                     " (" + _("reusing the geometry") + ")"), "percent": 0})
         result = {"work": str(work), "out_dir": str(Path(work) / "out"), "run_name": run_name, "is_temp": is_temp,
                   "config": str(config_path), "inflated_ml": inflated_ml, "asked": pct,
                   "p0_given": params.get("physics.collapse.p0_Pa"), "name": params["name"],
@@ -1705,7 +1728,7 @@ class LungCollapseLogic(ScriptedLoadableModuleLogic):
         per CT: a new CT (or new lung surfaces) drops the measured values out/ct/ct_values.json."""
         vol = params.get("reference_volume")
         if vol is None:
-            raise ValueError(_("The limit of compression needs the CT (Inputs)."))
+            raise ValueError(_("The compression limit needs the CT (Inputs)."))
         inputs = Path(work) / "inputs"
         path, keyfile = inputs / "ct.nrrd", inputs / "ct_key.txt"
         key = "%s|%s" % (params.get("ct_key"), params.get("inputs_key"))
@@ -1930,7 +1953,7 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         T0 = vtk_to_numpy(tnodes["tumour_proxy"].GetPolyData().GetPoints().GetData())
         self.assertLess(np.abs(T0.mean(0) - np.array([-95.0, 0.0, -40.0])).max(), 1.0)   # frame 0: where it was, RAS
         rows = [tnodes["tumour_table"].GetCellText(i, 0) for i in range(tnodes["tumour_table"].GetNumberOfRows())]
-        self.assertEqual(rows, ["Volume [mL]", "Distance to the pleura [mm]", "Distance travelled [mm]"])
+        self.assertEqual(rows, ["Volume [mL]", "Distance to the pleura [mm]", "Path length [mm]"])
         self.assertEqual(tnodes["tumour_table"].GetNumberOfColumns(), 4)
         self.assertIsNotNone(tnodes.get("legend"))
         self.assertTrue(all(slicer.mrmlScene.GetNodeByID(v).IsA("vtkMRMLViewNode")
@@ -2032,7 +2055,7 @@ class LungCollapseTest(ScriptedLoadableModuleTest):
         """The CT is missing (it is required with the package: the limit of compression)."""
         p = w._parameterNode
         if w.logic.use_package() and not w.logic.inputAvailable(p, "ct"):
-            return [_("the CT (for the limit of compression)")]
+            return [_("the CT (for the compression limit)")]
         return []
 
     def test_widget_inputs(self):

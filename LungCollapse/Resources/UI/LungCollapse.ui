@@ -322,7 +322,7 @@
                <item>
                 <widget class="QLineEdit" name="lungLeftPathsEdit">
                  <property name="placeholderText">
-                  <string>one or more files, separated by ;</string>
+                  <string>One or more files, separated by ;</string>
                  </property>
                  <property name="toolTip">
                   <string>One segment, or several (e.g. the lobes): they are merged into one lung</string>
@@ -450,7 +450,7 @@
                <item>
                 <widget class="QLineEdit" name="lungRightPathsEdit">
                  <property name="placeholderText">
-                  <string>one or more files, separated by ;</string>
+                  <string>One or more files, separated by ;</string>
                  </property>
                  <property name="toolTip">
                   <string>One segment, or several (e.g. the lobes): they are merged into one lung</string>
@@ -877,7 +877,7 @@
         <item row="8" column="0" colspan="2">
          <widget class="QLabel" name="tumourNoteLabel">
           <property name="text">
-           <string>A tumour inside the lung to collapse, followed through the collapse. In the fast model it moves with the lung tissue (same stiffness): it does not change the collapse, and it is compressed like the tissue around it; in the accurate model it is stiffer (Collapse, Model). Its results are under Run and outputs.</string>
+           <string>Optional tumour inside the lung, tracked through the collapse. In the fast model it has the stiffness of the surrounding tissue, so it is compressed with it and does not affect the collapse; in the accurate model it is stiffer (Advanced, Tumour stiffness). Its results are shown under Run and outputs.</string>
           </property>
           <property name="wordWrap">
            <bool>true</bool>
@@ -907,7 +907,7 @@
            <string>Compare with a collapsed lung (validation)</string>
           </property>
           <property name="toolTip">
-           <string>Give the collapsed lung when the CT is a pneumothorax CT: the lung density is then measured on it (and the emphysema on the other lung). Without it the CT is read as the CT of the inflated lung.</string>
+           <string>Provide the collapsed lung if the CT is a pneumothorax CT: the lung density is then measured on it (and emphysema on the other lung). Without it, the CT is treated as a CT of the inflated lung.</string>
           </property>
           <property name="SlicerParameterName" stdset="0">
            <string>compareCollapsed</string>
@@ -1018,7 +1018,7 @@
                <item>
                 <widget class="QLineEdit" name="collapsedPathsEdit">
                  <property name="placeholderText">
-                  <string>one or more files, separated by ;</string>
+                  <string>One or more files, separated by ;</string>
                  </property>
                  <property name="toolTip">
                   <string>The collapsed lung (several files are merged)</string>
@@ -1045,7 +1045,7 @@
         <item row="12" column="0" colspan="2">
          <widget class="QLabel" name="compareNoteLabel">
           <property name="text">
-           <string>Same coordinates as the inflated lung (same scan, or registered beforehand in Slicer): the extension does not register CTs. The other lung, if given, is where the emphysema is measured.</string>
+           <string>Must be in the same coordinates as the inflated lung (same scan, or registered beforehand in Slicer): the extension does not register images. The other lung, if provided, is used to measure emphysema.</string>
           </property>
           <property name="wordWrap">
            <bool>true</bool>
@@ -1060,7 +1060,7 @@
          <string>Remove the inputs loaded from files after the run</string>
         </property>
         <property name="toolTip">
-         <string>Remove from the scene the files loaded by this module once the run is done</string>
+         <string>Remove the files loaded by this module from the scene once the run has finished</string>
         </property>
        </widget>
       </item>
@@ -1103,7 +1103,7 @@
         <item row="0" column="0">
          <widget class="QLabel" name="label_41">
           <property name="text">
-           <string>Drive the collapse by:</string>
+           <string>Define the collapse by:</string>
           </property>
          </widget>
         </item>
@@ -1131,7 +1131,7 @@
               <bool>true</bool>
              </property>
              <property name="toolTip">
-              <string>Give the collapse %: the run searches the pressure p0 that gives that volume</string>
+              <string>Specify the collapse %: the run finds the pressure p0 that produces it</string>
              </property>
             </widget>
            </item>
@@ -1141,7 +1141,7 @@
               <string>Pressure p0</string>
              </property>
              <property name="toolTip">
-              <string>Give the pressure p0 and E: the collapse % is the result of the run</string>
+              <string>Specify the pressure p0 and E: the run computes the resulting collapse %</string>
              </property>
             </widget>
            </item>
@@ -1266,7 +1266,7 @@
                  <bool>false</bool>
                 </property>
                 <property name="toolTip">
-                 <string>The same as a volume, once the inflated volume is known</string>
+                 <string>The same value as a volume (once the inflated volume is known)</string>
                 </property>
                </widget>
               </item>
@@ -1298,7 +1298,7 @@
             <item row="2" column="0" colspan="2">
              <widget class="QCheckBox" name="useTargetCollapseCheckBox">
               <property name="text">
-               <string>Use the collapse % of the collapsed lung</string>
+               <string>Use the collapse % of the real collapsed lung</string>
               </property>
               <property name="enabled">
                <bool>false</bool>
@@ -1395,7 +1395,7 @@
               <string> Pa</string>
              </property>
              <property name="toolTip">
-              <string>Young's modulus of the lung</string>
+              <string>Young's modulus of the lung tissue</string>
              </property>
              <property name="SlicerParameterName" stdset="0">
               <string>eValue</string>
@@ -1411,7 +1411,7 @@
               <string>from the collapse % (calibrated rule)</string>
              </property>
              <property name="toolTip">
-              <string>E follows the collapse % (and back): log10 E = a + b x collapse %</string>
+              <string>E is linked to the collapse % (both ways): log10 E = a + b x collapse %</string>
              </property>
              <property name="SlicerParameterName" stdset="0">
               <string>linkE</string>
@@ -1479,7 +1479,7 @@
               <string> Pa</string>
              </property>
              <property name="toolTip">
-              <string>Pressure released at the collapse (p0 = q0 E)</string>
+              <string>Pleural pressure released by the collapse (p0 = q0 E)</string>
              </property>
              <property name="SlicerParameterName" stdset="0">
               <string>p0Value</string>
@@ -1635,7 +1635,7 @@
            <item>
             <widget class="QComboBox" name="modelComboBox">
              <property name="toolTip">
-              <string>Fast: the lung's mechanics, calibrated. Accurate: the tumour, airways and vessels with materials of their own (stiffer), the mesh refined around them: slower</string>
+              <string>Fast: calibrated lung mechanics. Accurate: stiffer airways, vessels and tumour on a finer mesh (3.5 mm), with its own calibration: slower</string>
              </property>
              <property name="SlicerParameterName" stdset="0">
               <string>model</string>
@@ -1666,10 +1666,10 @@
             <bool>true</bool>
            </property>
            <property name="text">
-            <string>Show the airways and vessels in the collapse</string>
+            <string>Show the airways and vessels during the collapse</string>
            </property>
            <property name="toolTip">
-            <string>Carry the airways and vessels inside the lung through the collapse (their part in the mediastinum is cut away). Fast model: they move with the lung tissue</string>
+            <string>Track the airways and vessels inside the lung through the collapse (the parts in the mediastinum are cut away). Fast model: they move with the lung tissue</string>
            </property>
            <property name="SlicerParameterName" stdset="0">
             <string>followTrees</string>
@@ -1766,7 +1766,7 @@
               <string> frames</string>
              </property>
              <property name="toolTip">
-              <string>Frames of the collapse sequence (0 = only the final shape)</string>
+              <string>Number of frames in the collapse sequence (0 = final shape only)</string>
              </property>
              <property name="SlicerParameterName" stdset="0">
               <string>frames</string>
@@ -1949,7 +1949,7 @@
            <number>480</number>
           </property>
           <property name="toolTip">
-           <string>Nodes of the lung surface after the remesh (geometry.target_nodes): the resolution of the model. 480 = the calibration's</string>
+           <string>Number of lung surface nodes after remeshing (geometry.target_nodes), i.e. the model resolution. 480 = the value used for the calibration</string>
           </property>
           <property name="SlicerParameterName" stdset="0">
            <string>surfaceNodes</string>
@@ -2011,7 +2011,7 @@
            <string> x parenchyma</string>
           </property>
           <property name="toolTip">
-           <string>Young's modulus of the tumour over the lung tissue's (accurate model, with a tumour). 1 = the lung tissue's</string>
+           <string>Ratio of the tumour's Young's modulus to the lung tissue's (accurate model with a tumour only). 1 = same as the lung tissue</string>
           </property>
           <property name="SlicerParameterName" stdset="0">
            <string>tumourStiffness</string>
@@ -2053,7 +2053,7 @@
       <item row="7" column="1">
        <widget class="QComboBox" name="deviceComboBox">
         <property name="toolTip">
-         <string>Where the mechanics is computed. Auto: Metal (the Apple GPU, float32) on a Mac, CUDA with an NVIDIA GPU, else the CPU. CPU (float64) gives the same result at every run; Metal differs by ~1e-5 mm from run to run (float32).</string>
+         <string>Where the simulation runs. Auto: Metal (Apple GPU, float32) on a Mac, CUDA with an NVIDIA GPU, otherwise the CPU. CPU (float64) gives identical results on every run; Metal results vary by ~1e-5 mm between runs (float32).</string>
         </property>
         <property name="SlicerParameterName" stdset="0">
          <string>device</string>
@@ -2140,7 +2140,7 @@
            <bool>false</bool>
           </property>
           <property name="toolTip">
-           <string>Remove the results of all the runs from the scene (their folders and everything in them). Files on disk are not touched. A folder renamed in the Data module is kept</string>
+           <string>Remove the results of all runs from the scene (their folders and all their contents). Files on disk are not affected. Folders renamed in the Data module are kept.</string>
           </property>
          </widget>
         </item>
@@ -2193,7 +2193,7 @@
            <set>ctkPathLineEdit::Dirs|ctkPathLineEdit::Drives|ctkPathLineEdit::NoDot|ctkPathLineEdit::NoDotDot</set>
           </property>
           <property name="toolTip">
-           <string>Keeps every file of the run. Empty = a temporary folder, deleted when the scene is closed (Save outputs... copies it)</string>
+           <string>Folder for all the files of the run. Empty = a temporary folder, deleted when the scene is closed (use Save outputs... to keep a copy)</string>
           </property>
          </widget>
         </item>
@@ -2210,7 +2210,7 @@
            <bool>false</bool>
           </property>
           <property name="toolTip">
-           <string>Copy the temporary work folder to a folder of your choice</string>
+           <string>Copy the temporary working folder to a folder of your choice</string>
           </property>
          </widget>
         </item>
@@ -2326,7 +2326,7 @@
            <item>
             <widget class="QLabel" name="colorByLabel">
              <property name="text">
-              <string>Colour:</string>
+              <string>Colour by:</string>
              </property>
             </widget>
            </item>
@@ -2342,7 +2342,7 @@
              </item>
              <item>
               <property name="text">
-               <string>Error vs collapsed lung (mm)</string>
+               <string>Error vs real collapsed lung (mm)</string>
               </property>
              </item>
             </widget>
@@ -2407,7 +2407,7 @@
          <item>
           <widget class="QCheckBox" name="showTargetCheckBox">
            <property name="text">
-            <string>Real collapsed</string>
+            <string>Real collapsed lung</string>
            </property>
            <property name="checked">
             <bool>true</bool>

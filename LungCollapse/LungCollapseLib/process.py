@@ -14,7 +14,7 @@ STAGES = (
     ("=== geometry ===", 1, "surface"),
     ("=== hilum ===", 2, "hilum"),
     ("=== fem_setup ===", 3, "mesh and wall"),
-    ("=== collapse ===", 4, "forward"),
+    ("=== collapse ===", 4, "simulation"),
 )
 N_STAGES = 5
 _FRAME = re.compile(r"frame\s+(\d+)\s*/\s*(\d+)")

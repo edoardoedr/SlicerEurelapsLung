@@ -87,7 +87,7 @@ After new fits, `main_calibrate.py --make-default` rewrites the file, and the pa
 ## Model and limits
 
 - The stiffness comes from the collapse % through a rule calibrated on 13 patients, collapse 23–86 %, supine CT to supine collapse. Outside that range it is an extrapolation, and the module says so.
-- A collapse position other than the CT's (lateral decubitus, prone) is modelled as the patient turned with the lung inflated, then collapsed, as in the operating room (eurelaps_lung 0.3.1): the pleural gradient of the new position is released, the inflated shape is the supine CT's. The rule was not validated in that position.
+- A collapse position other than the CT's (lateral decubitus, prone) is modelled as the patient turned with the lung inflated, then collapsed, as in the operating room (eurelaps_lung 0.3.1): the pleural gradient of the new position is released, the inflated shape is the supine CT's. The rule was not validated in that position. The first 3D view follows the chosen position, as the surgeon sees the patient (from above, head at the top): supine from the front, prone from the back, lateral decubitus from the side of the lung to collapse. It turns when the position or the side changes and when the results are shown.
 - The tumour, airways and vessels follow the model's displacement field, which was calibrated on the shape of the lung surface, not on internal points. In the fast model they are passive (the lung's stiffness); in the accurate model their materials are placeholders and the model is not calibrated with them.
 - The hilum is taken from the inflated lung. When a ring centre is more than 50 mm from the hilum, a warning is shown: check the rings.
 - The airways, arteries and veins are all required.

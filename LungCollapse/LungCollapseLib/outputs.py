@@ -465,7 +465,7 @@ def _load_tumour_frames(seq_dir, browser, prefix, n_frames):
     return out
 
 
-LEGEND_TITLES = {"displacement": "Displacement (mm)", "error": "Error vs collapsed lung (mm)"}
+LEGEND_TITLES = {"displacement": "Displacement (mm)", "error": "Error vs real collapsed lung (mm)"}
 
 
 def color_legend(proxy, color_by):
@@ -530,15 +530,15 @@ def summary_rows(summary, inflated_ml=None, asked=None):
             rows.append(("Collapsed volume", "%.0f" % (ratio * inflated_ml), "mL"))
     if asked is not None:
         if isinstance(asked, str):
-            rows.append(("Asked", asked, ""))
+            rows.append(("Requested collapse", asked, ""))
         else:
-            rows.append(("Collapse asked", "%.1f" % asked, "%"))
+            rows.append(("Requested collapse", "%.1f" % asked, "%"))
     if summary.get("collapse_percent") is not None:
-        rows.append(("Collapse reached", "%.1f" % summary["collapse_percent"], "%"))
+        rows.append(("Achieved collapse", "%.1f" % summary["collapse_percent"], "%"))
     est = (summary.get("prediction") or {}).get("estimate")
     if est:
         if est.get("from") == "p0":
-            rows.append(("Collapse estimated before the run (rules)", "%.1f" % est["collapse_percent"], "%"))
+            rows.append(("Collapse estimated before the run (calibration rule)", "%.1f" % est["collapse_percent"], "%"))
         else:
             rows.append(("p0 estimated before the run (rules)", "%.0f" % est["p0_Pa"], "Pa"))
     if ph.get("E_Pa") is not None:
@@ -549,7 +549,7 @@ def summary_rows(summary, inflated_ml=None, asked=None):
     if ph.get("q0") is not None:
         rows.append(("q0 = p0 / E", "%.3f" % ph["q0"], "-"))
     if ph.get("emphysema") is not None:
-        rows.append(("Emphysema (your reading of the CT)", "yes" if ph["emphysema"] else "no", ""))
+        rows.append(("Emphysema (user assessment of the CT)", "yes" if ph["emphysema"] else "no", ""))
     if ph.get("ct_density_kg_m3") is not None:
         rows.append(("Lung density (CT)", "%.0f" % ph["ct_density_kg_m3"], "kg/m3"))
     if ph.get("ct_emphysema_percent") is not None:
@@ -557,24 +557,24 @@ def summary_rows(summary, inflated_ml=None, asked=None):
                      "%" if ph.get("emphysema") else "% (not used)"))
     comp = summary.get("compression") or {}
     if comp.get("phi") is not None:
-        rows.append(("Smallest volume (limit of compression)", "%.1f" % (100 * comp["phi"]), "% of inflated"))
-        rows.append(("Volume at the limit", "%.0f" % (100 * comp.get("volume_fraction_active", 0.0)), "% of the lung"))
+        rows.append(("Minimum volume (compression limit)", "%.1f" % (100 * comp["phi"]), "% of inflated volume"))
+        rows.append(("Lung volume at the compression limit", "%.0f" % (100 * comp.get("volume_fraction_active", 0.0)), "% of the lung"))
     if comp.get("density_mean_kg_m3") is not None:
-        rows.append(("Mean density, collapsed", "%.0f" % comp["density_mean_kg_m3"], "kg/m3"))
+        rows.append(("Mean density (collapsed lung)", "%.0f" % comp["density_mean_kg_m3"], "kg/m3"))
     rows += structure_rows(summary)
     if summary.get("solves") is not None:
-        rows.append(("Solves", "%d" % summary["solves"], "-"))
+        rows.append(("Number of solves", "%d" % summary["solves"], "-"))
     if summary.get("elapsed_min") is not None:
         rows.append(("Solver time", "%.0f" % (60.0 * summary["elapsed_min"]), "s"))
     if summary.get("wall_max_penetration_mm") is not None:
-        rows.append(("Wall penetration (max)", "%.2f" % summary["wall_max_penetration_mm"], "mm"))
-    errs = (("ASSD vs collapsed lung", "assd_mm"), ("Mean error", "mean_err_mm"), ("Median error", "median_err_mm"),
+        rows.append(("Chest wall penetration (max)", "%.2f" % summary["wall_max_penetration_mm"], "mm"))
+    errs = (("ASSD vs real collapsed lung", "assd_mm"), ("Mean error", "mean_err_mm"), ("Median error", "median_err_mm"),
             ("95th percentile error", "p95_err_mm"), ("Max error", "max_err_mm"))
     for label, key in errs:
         if summary.get(key) is not None:
             rows.append((label, "%.2f" % summary[key], "mm"))
     if summary.get("target_volume_ratio") is not None:
-        rows.append(("Collapse of the real collapsed lung", "%.1f" % (100 * (1 - summary["target_volume_ratio"])), "%"))
+        rows.append(("Collapse of the real collapsed lung (measured)", "%.1f" % (100 * (1 - summary["target_volume_ratio"])), "%"))
     if summary.get("fake"):
         rows.append(("Note", "FAKE run (no FEM): Part 1 interface test", ""))
     return rows
@@ -586,14 +586,14 @@ def structure_rows(summary):
     rows = []
     if summary.get("model"):
         rows.append(("Model", "accurate (airways and vessels stiffen the lung)" if summary["model"] == "accurate" else
-                     "fast (the lung's mechanics)", ""))
+                     "fast (calibrated lung mechanics)", ""))
     for name in ("tumour",) + TREES:
         st = summary.get(name) or {}
         m = st.get("material")
         if isinstance(m, dict) and m.get("E_Pa") is not None:
             rows.append(("%s: stiffness E" % (TREE_LABELS.get(name) or "Tumour"), "%.0f" % m["E_Pa"], "Pa"))
         elif isinstance(m, dict) and m.get("E_ratio") is not None:      # times the lung's E (eurelaps_lung >= 0.6.0)
-            rows.append(("%s: stiffness" % (TREE_LABELS.get(name) or "Tumour"), "%g x the lung's" % m["E_ratio"], ""))
+            rows.append(("%s: stiffness" % (TREE_LABELS.get(name) or "Tumour"), "%g x lung tissue" % m["E_ratio"], ""))
     for tree in TREES:
         c = (summary.get(tree) or {}).get("collapsed") or {}
         if c.get("displacement_mean_mm") is not None:
@@ -621,7 +621,7 @@ def tumour_rows(summary):
     rows.append(("Distance to the pleura [mm]", "%.1f" % e0 if e0 is not None else "-", "%.1f" % e1,
                  "%+.1f mm" % (e1 - e0) if e0 is not None else ""))
     if tu.get("path_length_mm") is not None:
-        rows.append(("Distance travelled [mm]", "", "%.1f" % tu["path_length_mm"], ""))
+        rows.append(("Path length [mm]", "", "%.1f" % tu["path_length_mm"], ""))
     else:                                                   # no sequence: only start -> end is known
         rows.append(("Displacement [mm]", "", "%.1f" % c["displacement_norm_mm"], ""))
     return rows

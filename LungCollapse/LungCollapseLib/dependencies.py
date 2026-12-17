@@ -73,7 +73,7 @@ def ensure(ask=True):
                + ("- the eurelaps_lung package %s%s (%s) and its dependencies (pyacvd, netgen-mesher)\n"
                   % (PACKAGE_VERSION, " (installed: %s)" % s["version"] if s["version"] else "", package_spec())
                   if PACKAGE in todo else "")
-               + "\nInstall now? This can take several minutes; Slicer may look frozen meanwhile.")
+               + "\nInstall now? This can take several minutes; Slicer may appear frozen in the meantime.")
         if ask and not slicer.util.confirmOkCancelDisplay(msg, windowTitle="Lung Collapse: dependencies"):
             return False
         if "torch" in todo:
